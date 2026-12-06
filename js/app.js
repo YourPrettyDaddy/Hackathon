@@ -40,14 +40,50 @@ const go = h => { if (location.hash === h) route(); else location.hash = h; };
 
 function avatar(u, size = '', online = false) {
   if (!u) return '';
-  return `<span class="av ${size}"><img src="${esc(u.avatar)}" alt="${esc(u.name)}" loading="lazy" onerror="this.src='https://i.pravatar.cc/150?u=${u.id}'">${online && u.online ? '<i class="dot"></i>' : ''}</span>`;
+  return `<span class="av ${size}"><img src="${esc(u.avatar)}" alt="${esc(u.name)}" loading="lazy">${online && u.online ? '<i class="dot"></i>' : ''}</span>`;
 }
 const vbadge = u => u.verified ? `<span class="vbadge" title="Verified">${icon('verified', 15)}</span>` : '';
+
+/* ---------- image fallback: draws artwork when a photo can't load (offline or blocked) ---------- */
+const strHash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const svgUrl = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+const AV_COLORS = [['#2563eb', '#7c3aed'], ['#f43f5e', '#f59e0b'], ['#0ea5e9', '#22c55e'], ['#8b5cf6', '#ec4899'], ['#14b8a6', '#3b82f6'], ['#f97316', '#e11d48']];
+function fallbackAvatar(name, seed) {
+  const [a, b] = AV_COLORS[strHash(seed) % AV_COLORS.length];
+  const ini = String(name || '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const inner = ini ? `<text x="50" y="50" dy=".35em" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="38" fill="#fff">${esc(ini)}</text>`
+    : `<circle cx="50" cy="40" r="17" fill="#fff" fill-opacity=".9"/><path d="M18 92c4-20 18-30 32-30s28 10 32 30z" fill="#fff" fill-opacity=".9"/>`;
+  return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/>${inner}</svg>`);
+}
+function fallbackScene(seed, w = 800, h = 600) {
+  const r = strHash(seed);
+  const rnd = i => (Math.imul(r ^ Math.imul(i + 1, 2654435761), 1597334677) >>> 0) % 1000 / 1000;
+  const SKIES = [['#1e3a8a', '#f472b6'], ['#0ea5e9', '#fde68a'], ['#312e81', '#0f172a'], ['#f97316', '#7c3aed'], ['#0891b2', '#a7f3d0'], ['#be123c', '#fbbf24']];
+  const [s1, s2] = SKIES[r % SKIES.length];
+  let layers = '';
+  [[.48, .14, .35], [.62, .12, .6], [.76, .1, .92]].forEach(([base, amp, op], L) => {
+    let d = `M0 ${h}`;
+    for (let k = 0; k <= 6; k++) d += ` L${(w / 6 * k).toFixed(0)} ${(h * (base - amp * rnd(L * 10 + k))).toFixed(0)}`;
+    layers += `<path d="${d} L${w} ${h}Z" fill="#0b1024" fill-opacity="${op}"/>`;
+  });
+  const night = s2 === '#0f172a';
+  const stars = night ? Array.from({ length: 30 }, (_, i) => `<circle cx="${(rnd(100 + i) * w).toFixed(0)}" cy="${(rnd(200 + i) * h * .45).toFixed(0)}" r="${(1 + rnd(300 + i) * 1.6).toFixed(1)}" fill="#fff" fill-opacity=".8"/>`).join('') : '';
+  return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s1}"/><stop offset="1" stop-color="${s2}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#s)"/>${stars}<circle cx="${(w * (.2 + .6 * rnd(90))).toFixed(0)}" cy="${(h * (.22 + .14 * rnd(91))).toFixed(0)}" r="${(h * .08).toFixed(0)}" fill="#fff7d6" fill-opacity=".92"/>${layers}</svg>`);
+}
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || img.dataset.fb) return;
+  img.dataset.fb = '1';
+  const src = img.getAttribute('src') || '';
+  const m = /\/(\d+)\/(\d+)(?:$|\?)/.exec(src);
+  const face = /pravatar|avatar/i.test(src) || img.closest('.av, .av-stack, .auth-faces, .liked-by');
+  img.src = face ? fallbackAvatar(img.alt, src) : fallbackScene(src, m ? +m[1] : 800, m ? +m[2] : 600);
+}, true);
 
 /* ---------- theme ---------- */
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
-  localStorage.setItem('mongolz_theme', t);
+  try { localStorage.setItem('mongolz_theme', t); } catch (e) { }
   $$('.theme-ic').forEach(el => el.innerHTML = icon(t === 'dark' ? 'sun' : 'moon'));
 }
 const toggleTheme = () => { applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); if (state.route.view === 'settings') route(); };
@@ -1007,7 +1043,12 @@ function chatInfo() {
     ${imgs.length ? `<div class="sr-h">Shared photos</div><div class="ci-photos">${imgs.map(m => `<img src="${esc(m.img)}" alt="">`).join('')}</div>` : ''}
     <div class="modal-foot">${c.type === 'group' ? `<button class="btn ghost" id="ciRename">${icon('edit', 16)} Rename</button>` : ''}<button class="btn danger" id="ciClear">${icon('trash', 16)} ${c.type === 'group' ? 'Leave group' : 'Delete chat'}</button></div>`);
   $('#ciRename') && ($('#ciRename').onclick = () => {
-    const n = prompt('New group name', c.name); if (n && n.trim()) { c.name = n.trim(); c.messages.push({ id: newId('m'), from: 'system', text: `${meU().name} renamed the group to “${c.name}”`, time: Date.now(), kind: 'text' }); save(); closeModal(); route(); }
+    openModal(`${modalHead('Rename group')}<label class="field"><span>Group name</span><input class="input" id="rnName" value="${esc(c.name)}" maxlength="40" autofocus></label><div class="modal-foot"><button class="btn ghost" data-action="close-modal">Cancel</button><button class="btn primary" id="rnSave">Save</button></div>`, 'sm');
+    $('#rnSave').onclick = () => {
+      const n = $('#rnName').value.trim(); if (!n) return;
+      c.name = n; c.messages.push({ id: newId('m'), from: 'system', text: `${meU().name} renamed the group to “${c.name}”`, time: Date.now(), kind: 'text' });
+      save(); closeModal(); route();
+    };
   });
   $('#ciClear').onclick = () => confirmModal(c.type === 'group' ? 'Leave group?' : 'Delete chat?', 'This conversation will be removed from your inbox.', c.type === 'group' ? 'Leave' : 'Delete', () => {
     D().chats = D().chats.filter(x => x.id !== c.id); save(); go('#/messages'); toast(c.type === 'group' ? 'You left the group' : 'Chat deleted', { icon: '🗑️' });
@@ -1407,7 +1448,8 @@ function stopSimulator() {
    BOOT
    ========================================================= */
 (function boot() {
-  applyTheme(localStorage.getItem('mongolz_theme') || 'dark');
+  let savedTheme = null; try { savedTheme = localStorage.getItem('mongolz_theme'); } catch (e) { }
+  applyTheme(savedTheme || 'dark');
   Store.load();
   initAuth();
   const sid = D().session;
