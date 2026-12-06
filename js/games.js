@@ -1,5 +1,5 @@
 /* =========================================================
-   NexaLink — Game Center
+   Mongolz — Game Center
    Each game: mount(el, ctx) -> optional cleanup function
    ctx.addScore(points)  ctx.toast(msg)
    ========================================================= */

@@ -1,9 +1,9 @@
 /* =========================================================
-   NexaLink — data layer (localStorage "database" + seed data)
+   Mongolz — data layer (localStorage "database" + seed data)
    ========================================================= */
 'use strict';
 
-const DB_KEY = 'nexalink_db_v1';
+const DB_KEY = 'mongolz_db_v1';
 const MIN = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
 const pic = (seed, w = 800, h = 600) => `https://picsum.photos/seed/${seed}/${w}/${h}`;
 const avatarUrl = n => `https://i.pravatar.cc/150?img=${n}`;
@@ -22,7 +22,7 @@ function seedData() {
   const now = Date.now();
   const bots = [
     ['u1', 'Sophia Lee', 'sophialee', 47, 'Wanderer 🌍 | Capturing light & landscapes', true, 12400],
-    ['u2', 'James Carter', 'jamescarter', 12, 'Building in public 🚀 Product @ NexaLink', true, 8300],
+    ['u2', 'James Carter', 'jamescarter', 12, 'Building in public 🚀 Product @ Mongolz', true, 8300],
     ['u3', 'Olivia Bennett', 'oliviabennett', 45, 'Coffee, code & cozy vibes ☕', true, 5100],
     ['u4', 'Daniel Kim', 'danielkim', 33, 'Chess nerd ♟️ | Guitarist 🎸', false, 2300],
     ['u5', 'Mia Rodriguez', 'miarodriguez', 44, 'Designer ✨ Pixels with purpose', true, 9800],
@@ -125,7 +125,7 @@ function setupNewUser(data, user) {
   });
   data.chats.push(
     chat('dm', [user.id, 'u1'], [
-      msg('u1', 'Welcome to NexaLink! 👋', 50 * MIN),
+      msg('u1', 'Welcome to Mongolz! 👋', 50 * MIN),
       msg('u1', 'Did you see my new travel photos? 🌍', 48 * MIN)
     ], '', 2),
     chat('dm', [user.id, 'u4'], [

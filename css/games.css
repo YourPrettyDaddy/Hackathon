@@ -1,5 +1,5 @@
 /* =========================================================
-   NexaLink — Game Center styles
+   Mongolz — Game Center styles
    ========================================================= */
 .g-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
 .g-stat { padding: 7px 12px; border-radius: 10px; background: var(--hover); border: 1px solid var(--border); font-size: 13px; color: var(--muted); font-weight: 600; }
@@ -123,4 +123,22 @@
   .pcard { width: 60px; height: 88px; } .pcard .suit { font-size: 26px; }
   .board { border-width: 4px; }
   .g-status { order: 5; flex-basis: 100%; }
+  .g-top { gap: 6px; }
+  .g-stat { padding: 6px 9px; font-size: 12px; }
+  .vinyl { width: 130px; height: 130px; }
+  .tv-q { font-size: 18px; }
+  .bj-table { padding: 14px 8px; }
+  .g-over-card { padding: 22px 18px; }
+}
+@media (max-width: 400px) {
+  .w-row { grid-template-columns: repeat(5, 44px); gap: 5px; }
+  .w-tile { width: 44px; height: 44px; font-size: 19px; }
+  .kb { gap: 5px; }
+  .kb-row { gap: 3px; }
+  .kb-key { min-width: 0; width: calc((100vw - 70px) / 10); height: 42px; padding: 0; font-size: 12px; }
+  .kb-key.wide { width: calc((100vw - 70px) / 10 * 1.5); min-width: 0; font-size: 9px; }
+  .pcard { width: 52px; height: 76px; } .pcard .suit { font-size: 22px; }
+  .pcard > span:first-child, .pcard .rb { font-size: 13px; }
+  .mem-grid { gap: 6px; }
+  .mem-back { font-size: 26px; }
 }

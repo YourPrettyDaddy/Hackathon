@@ -1,4 +1,4 @@
-# NexaLink — Connect, Chat & Play
+# Mongolz — Connect, Chat & Play
 
 A social networking website built with **HTML5, CSS3 and vanilla JavaScript** (no frameworks).
 

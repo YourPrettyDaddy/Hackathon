@@ -1,5 +1,5 @@
 /* =========================================================
-   NexaLink — main application (routing, feed, chat, etc.)
+   Mongolz — main application (routing, feed, chat, etc.)
    ========================================================= */
 'use strict';
 
@@ -47,7 +47,7 @@ const vbadge = u => u.verified ? `<span class="vbadge" title="Verified">${icon('
 /* ---------- theme ---------- */
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
-  localStorage.setItem('nexalink_theme', t);
+  localStorage.setItem('mongolz_theme', t);
   $$('.theme-ic').forEach(el => el.innerHTML = icon(t === 'dark' ? 'sun' : 'moon'));
 }
 const toggleTheme = () => { applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); if (state.route.view === 'settings') route(); };
@@ -158,7 +158,7 @@ function authError(form, msg) { const e = $(`#${form}Form .form-error`); e.textC
 function createUser({ name, username, avatar: av, bio }) {
   const id = newId('u');
   const user = {
-    id, name, username, avatar: av || `https://i.pravatar.cc/150?u=${id}`, bio: bio || 'Hey there! I’m new on NexaLink 👋',
+    id, name, username, avatar: av || `https://i.pravatar.cc/150?u=${id}`, bio: bio || 'Hey there! I’m new on Mongolz 👋',
     verified: false, bot: false, online: true, lastSeen: Date.now(), followers: [], following: [],
     cover: pick(COVERS), joined: Date.now(), hidden: [],
     settings: { toasts: true, sound: true, privateAcc: false, showOnline: true }
@@ -196,10 +196,10 @@ function initAuth() {
     const id = createUser({ name, username });
     D().accounts[email] = { pw: hashPw(pw), userId: id }; save();
     startSession(id);
-    setTimeout(() => toast(`Welcome to NexaLink, ${esc(name.split(' ')[0])}! 🎉`, { icon: '👋' }), 400);
+    setTimeout(() => toast(`Welcome to Mongolz, ${esc(name.split(' ')[0])}! 🎉`, { icon: '👋' }), 400);
   };
   $('#demoBtn').onclick = () => {
-    const email = 'demo@nexalink.app';
+    const email = 'demo@mongolz.app';
     let acc = D().accounts[email];
     if (!acc || !U(acc.userId)) {
       const id = createUser({ name: 'Alex Morgan', username: 'alexmorgan' + (D().users.some(u => u.username === 'alexmorgan') ? Date.now() % 1000 : ''), avatar: 'https://i.pravatar.cc/150?img=11', bio: 'Explorer of ideas ✨ | Game night host 🎮' });
@@ -239,15 +239,15 @@ function renderShell() {
   const u = meU();
   $('#topbar').innerHTML = `
     <div class="brand" data-nav="#/home">
-      <svg class="logo" viewBox="0 0 40 40"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset=".55" stop-color="#8b5cf6"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#lg)"/><path d="M12 28V12l16 16V12" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>NEXALINK</span>
+      <img class="logo" src="assets/logo.svg" alt="Mongolz logo">
+      <span>MONGOLZ</span>
     </div>
     <nav class="top-nav">
       ${NAV.slice(0, 5).map(([v, ic, label]) => `<a href="#/${v}" data-nav="#/${v}" class="tn-item">${icon(ic, 19)}<span>${v === 'home' ? 'Home' : label}</span>${badgeFor(v)}</a>`).join('')}
     </nav>
     <div class="search">
       ${icon('search', 18)}
-      <input id="globalSearch" type="search" placeholder="Search NexaLink" autocomplete="off" aria-label="Search">
+      <input id="globalSearch" type="search" placeholder="Search Mongolz" autocomplete="off" aria-label="Search">
       <kbd>/</kbd>
       <div class="search-results hidden" id="searchResults"></div>
     </div>
@@ -265,7 +265,7 @@ function renderShell() {
       ${Games.list.slice(0, 5).map(g => `<a class="sc-item" href="#/games/${g.id}" data-nav="#/games/${g.id}"><span class="sc-ic" style="background:${g.grad}">${g.emoji}</span><span>${g.name}</span><i class="sc-dot"></i></a>`).join('')}
     </div>
     <div class="card upgrade">
-      <h4>Upgrade to <span class="grad-text">NexaLink+</span></h4>
+      <h4>Upgrade to <span class="grad-text">Mongolz+</span></h4>
       <p class="muted small">Unlock exclusive games, custom themes and premium communities.</p>
       <button class="btn primary block" data-action="upgrade">${icon('crown', 16)} Upgrade now</button>
     </div>`;
@@ -300,7 +300,7 @@ function updateBadges() {
   const n = unreadNotifs(), m = unreadMsgs();
   $$('.badge-notif').forEach(b => { b.textContent = n > 9 ? '9+' : n; b.classList.toggle('hidden', !n); });
   $$('.badge-msg').forEach(b => { b.textContent = m > 9 ? '9+' : m; b.classList.toggle('hidden', !m); });
-  document.title = (n + m ? `(${n + m}) ` : '') + 'NexaLink — Connect, Chat & Play';
+  document.title = (n + m ? `(${n + m}) ` : '') + 'Mongolz — Connect, Chat & Play';
 }
 
 /* ---------- search ---------- */
@@ -385,7 +385,7 @@ function renderRight() {
           <button class="icon-btn xs" data-action="dismiss-sugg" data-id="${u.id}" aria-label="Dismiss">${icon('x', 14)}</button>
         </div>`).join('') : '<p class="muted small">You’re following everyone. Nice! 🎉</p>'}
     </div>
-    <p class="foot-links muted small">About · Help · Privacy · Terms<br>© ${new Date().getFullYear()} NexaLink</p>`;
+    <p class="foot-links muted small">About · Help · Privacy · Terms<br>© ${new Date().getFullYear()} Mongolz</p>`;
 }
 
 /* =========================================================
@@ -1039,7 +1039,7 @@ function notify(type, from, text, data = {}) {
   const n = { id: newId('n'), to: ME, type, from, text, time: Date.now(), read: false, data };
   D().notifications.unshift(n); save(); updateBadges();
   const u = U(from);
-  if (settings().toasts) toast(`<b>${esc(u?.name || 'NexaLink')}</b> ${esc(text)}`, { user: u, onClick: () => openNotif(n.id) });
+  if (settings().toasts) toast(`<b>${esc(u?.name || 'Mongolz')}</b> ${esc(text)}`, { user: u, onClick: () => openNotif(n.id) });
   beep();
   if (state.route.view === 'notifications') route();
 }
@@ -1289,7 +1289,7 @@ const Actions = {
   invite: el => inviteFriendModal(el.dataset.id),
   'invite-user': el => gamePickerModal('Pick a game', g => { const c = openDM(el.dataset.id); sendMessage(c.id, { kind: 'invite', game: g, text: '' }); }),
   'close-modal': () => closeModal(),
-  upgrade: () => openModal(`${modalHead('NexaLink+')}
+  upgrade: () => openModal(`${modalHead('Mongolz+')}
     <div class="upg"><div class="upg-badge">${icon('crown', 34)}</div>
     <ul><li>✨ Exclusive games & tournaments</li><li>🎨 Custom profile themes</li><li>🚀 Priority in Explore</li><li>🔒 Premium communities</li></ul>
     <p class="muted small">This is a demo app — no payment is taken.</p></div>
@@ -1407,7 +1407,7 @@ function stopSimulator() {
    BOOT
    ========================================================= */
 (function boot() {
-  applyTheme(localStorage.getItem('nexalink_theme') || 'dark');
+  applyTheme(localStorage.getItem('mongolz_theme') || 'dark');
   Store.load();
   initAuth();
   const sid = D().session;
