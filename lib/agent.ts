@@ -1,5 +1,7 @@
 import "server-only";
 import { addClass, addEvent, db, listClasses, listEvents, matchExams, type User } from "./db";
+import { draftFromAction } from "./doc-actions";
+import { studentOf } from "./student";
 
 const DAYS = ["", "Даваа", "Мягмар", "Лхагва", "Пүрэв", "Баасан", "Бямба", "Ням"];
 
@@ -10,6 +12,7 @@ export function studentContext(user: User) {
   const classes = listClasses(user.id);
   const events = listEvents(user.id).filter((e) => e.date >= today).slice(0, 40);
   const scheduleRows = (db.prepare("SELECT COUNT(*) AS n FROM exam_schedule").get() as { n: number }).n;
+  const student = studentOf(user);
   return [
     `Өнөөдөр: ${today} (${DAYS[now.getDay() || 7]} гараг). Оюутны код: ${user.student_code ?? "—"}. Үүрэг: ${user.role === "teacher" ? "багш" : "оюутан"}.`,
     `Хичээлийн хуваарь (${classes.length}):`,
@@ -19,6 +22,7 @@ export function studentContext(user: User) {
     `Ирэх үйл явдлууд (${events.length}):`,
     ...(events.length ? events.map((e) => `- id=${e.id} ${e.date} ${e.start_time} ${e.title} [${e.kind}] ${e.location}`) : ["- (алга)"]),
     `Сургуулийн шалгалтын хуваарь (Excel): ${scheduleRows ? `${scheduleRows} мөр оруулсан` : "оруулаагүй — «Календарь» цэснээс Excel файлаа оруулна"}.`,
+    `Баримтад автоматаар орох профайл: нэр ${student.name || "—"}, код ${student.code || "—"}, хөтөлбөр ${student.program || "— (infosys холбоогүй)"}, курс ${student.course || "—"}, утас ${student.phone || "— (хоосон)"}.`,
   ].join("\n");
 }
 
@@ -56,6 +60,18 @@ export function runActions(user: User, answer: string): string[] {
           const table = a.type === "delete_class" ? "classes" : "events";
           const info = db.prepare(`DELETE FROM ${table} WHERE id = ? AND user_id = ?`).run(Number(a.id) || 0, user.id);
           results.push(info.changes ? "Календариас устгагдлаа." : "Устгах зүйл олдсонгүй.");
+          break;
+        }
+        case "create_document": {
+          // Only ever creates a private draft; the student reviews it in the editor before downloading.
+          const today = new Date().toISOString().slice(0, 10);
+          const d = draftFromAction(a, studentOf(user), today);
+          if (typeof d === "string") {
+            results.push(`Баримт үүссэнгүй: ${d}`);
+            break;
+          }
+          const info = db.prepare("INSERT INTO docs (user_id, template, title, data) VALUES (?,?,?,?)").run(user.id, d.template, d.title, JSON.stringify(d.data));
+          results.push(`Баримтын ноорог үүслээ: **${d.title}** — [Засварлагчид нээх](/documents?open=${Number(info.lastInsertRowid)})`);
           break;
         }
         case "find_exams": {

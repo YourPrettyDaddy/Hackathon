@@ -50,6 +50,15 @@ export default function DocumentCenter({ author }: { author: { username: string;
     api<{ docs: DocMeta[] }>("/api/docs").then((d) => setDocs(d.docs)).catch((e) => setError(e.message));
   }, []);
   useEffect(() => load(), [load]);
+  // Deep link from the AI assistant: /documents?open=<id> opens that draft in its editor.
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("open"));
+    if (!Number.isInteger(id) || id <= 0) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    api<{ doc: { template: string } }>(`/api/docs?id=${id}`)
+      .then(({ doc }) => setOpen({ id, kind: getTemplate(doc.template)?.kind ?? "esha" }))
+      .catch((e) => setError(e.message));
+  }, []);
   useEffect(() => {
     const close = (e: MouseEvent) => { if (!searchRef.current?.contains(e.target as Node)) setSuggest(false); };
     document.addEventListener("mousedown", close);
