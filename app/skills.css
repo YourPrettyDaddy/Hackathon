@@ -285,3 +285,20 @@
 .ad-slots .ad-slot-day { grid-template-columns: 1fr; gap: 4px; }
 .ad-slots .ad-slot-date { padding-top: 0; }
 .ad-slots .ad-slot { height: 30px; padding: 0 10px; font-size: 12.5px; }
+
+/* Slot form: fixed columns so the date input can't overflow, one height for inputs and selects. */
+.ad-slotman .sk-title { margin: 0; }
+.ad-slot-form { grid-template-columns: minmax(150px, 1.3fr) repeat(2, minmax(100px, 1fr)) minmax(110px, 1fr) minmax(140px, 1.2fr) auto; }
+.ad-slot-form label { min-width: 0; }
+.ad-slot-form .input { width: 100%; min-width: 0; height: 44px; min-height: 44px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+.ad-slot-form select.input { padding-right: 30px; text-overflow: ellipsis; }
+.ad-slot-form > .btn { height: 44px; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .ad-slot-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ad-slot-form > .btn { grid-column: span 3; }
+}
+@media (max-width: 640px) {
+  .ad-slot-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ad-slot-form label:first-child { grid-column: span 2; }
+  .ad-slot-form > .btn { grid-column: span 2; }
+}

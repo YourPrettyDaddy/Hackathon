@@ -315,7 +315,7 @@ function SlotManager({ slots, onAdded, onDelete, report }: {
         </label>
         <label>Давтах
           <select className="input" value={form.weeks} onChange={(e) => setForm({ ...form, weeks: Number(e.target.value) })}>
-            {Array.from({ length: MAX_WEEKS }, (_, i) => i + 1).map((w) => <option key={w} value={w}>{w === 1 ? "Зөвхөн энэ өдөр" : `${w} долоо хоног`}</option>)}
+            {Array.from({ length: MAX_WEEKS }, (_, i) => i + 1).map((w) => <option key={w} value={w}>{w === 1 ? "Давтахгүй" : `${w} долоо хоног`}</option>)}
           </select>
         </label>
         <button className="btn btn-primary" disabled={busy}>{busy ? <span className="spinner" aria-hidden="true" /> : <CalendarPlus size={16} />} Цаг нээх</button>
