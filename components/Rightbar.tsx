@@ -46,6 +46,9 @@ export default function Rightbar() {
   const upcoming = events.filter((e) => e.date > today && e.kind !== "event").slice(0, 4);
   const daysLeft = (date: string) => Math.round((new Date(date + "T00:00:00").getTime() - new Date(today + "T00:00:00").getTime()) / 86400000);
 
+  const weekDate = (i: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + (i + 1 - weekdayOf(now)));
+  const weekRange = `${weekDate(0).getMonth() + 1}/${weekDate(0).getDate()} – ${weekDate(6).getMonth() + 1}/${weekDate(6).getDate()}`;
+
   const answer = async (r: Request, accept: boolean) => {
     await api("/api/friends", accept ? "PATCH" : "DELETE", { id: r.friendship_id }).catch(() => {});
     load();
@@ -57,10 +60,10 @@ export default function Rightbar() {
         <header className="rb-head">
           <span className="tile" aria-hidden="true"><CalendarDays size={18} /></span>
           <div>
-            <h2>Өнөөдөр</h2>
-            <p>{now.getMonth() + 1}-р сарын {now.getDate()}, {WEEKDAYS[weekdayOf(now) - 1]}</p>
+            <h2>Өнөөдөр ({WEEKDAYS[weekdayOf(now) - 1].slice(0, 2)})</h2>
+            <p>{todayClasses.length ? `${todayClasses.length} хичээл · ${todayClasses[0].start_time} – ${todayClasses.at(-1)!.end_time}` : "Хичээлгүй өдөр"}</p>
           </div>
-          <Link href="/calendar" className="btn btn-soft small"><Plus size={13} strokeWidth={2.5} /> Нэмэх</Link>
+          <Link href="/calendar" className="btn btn-navy small"><Plus size={13} strokeWidth={2.5} /> Нэмэх</Link>
         </header>
         {todayClasses.length === 0 && todayEvents.length === 0 ? (
           <p className="rb-empty">Өнөөдөр хичээл, шалгалт алга.</p>
@@ -84,17 +87,21 @@ export default function Rightbar() {
       </section>
 
       <section className="card rb-card" aria-labelledby="rb-week">
-        <h2 id="rb-week" className="rb-title">Энэ долоо хоног</h2>
+        <header className="week-head">
+          <h2 id="rb-week" className="rb-title">Энэ долоо хоног</h2>
+          <small>{weekRange}</small>
+        </header>
         <div className="week">
           {WEEKDAYS.map((w, i) => {
             const count = classes.filter((c) => c.weekday === i + 1).length;
-            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (i + 1 - weekdayOf(now)));
+            const d = weekDate(i);
             const hasExam = events.some((e) => e.date === ymd(d) && e.kind === "exam");
             return (
-              <div key={w} className="week-day" data-today={i + 1 === weekdayOf(now)} title={`${w}: ${count} хичээл${hasExam ? ", шалгалт" : ""}`}>
-                <span className="week-bar" data-exam={hasExam}><i style={{ height: `${Math.min(count, 4) * 25}%` }} /></span>
+              <div key={w} className="week-day" data-today={i + 1 === weekdayOf(now)} data-free={count === 0 && !hasExam}
+                title={`${w}: ${count ? `${count} хичээл` : "хичээлгүй"}${hasExam ? ", шалгалттай" : ""}`}>
                 <b>{w.slice(0, 2)}</b>
-                <small>{d.getDate()}</small>
+                <span>{d.getDate()}</span>
+                <i data-kind={hasExam ? "exam" : count ? "class" : "none"} />
               </div>
             );
           })}

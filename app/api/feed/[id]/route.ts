@@ -1,7 +1,7 @@
 import { db, notify } from "@/lib/db";
 import { bad, id, route, text } from "@/lib/api";
 
-const TYPES = ["like", "love", "laugh", "idea"];
+const TYPES = ["like", "love", "laugh", "wow", "sad", "idea"];
 
 function visiblePost(postId: number, userId: number) {
   const p = db
