@@ -71,6 +71,21 @@ export default function Messenger({ me }: { me: PublicUser }) {
     return id;
   }
 
+  // Arriving from the Friends page or search with ?with=<userId>: open that direct chat once.
+  const wanted = useRef<number | null>(null);
+  useEffect(() => {
+    wanted.current = Number(new URLSearchParams(window.location.search).get("with")) || null;
+  }, []);
+  useEffect(() => {
+    if (!wanted.current || !chats || !myPub) return;
+    const friend = friends.friends.find((f) => f.id === wanted.current);
+    if (!friend) return;
+    wanted.current = null;
+    window.history.replaceState(null, "", "/messages");
+    openDirect(friend);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chats, friends, myPub]);
+
   if (unlocked === null) return <div className="page"><div className="empty">Ачаалж байна…</div></div>;
   if (!unlocked) return <Unlock onDone={() => { setUnlocked(true); api("/api/keys").then((k) => setMyPub(k.pubkey)); }} />;
 

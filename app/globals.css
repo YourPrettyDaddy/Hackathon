@@ -172,67 +172,6 @@ button { cursor: pointer; }
   .auth-main { align-items: start; padding-top: 56px; }
 }
 
-/* ---------- App shell ---------- */
-.shell { display: grid; grid-template-columns: var(--sidebar-w) 1fr; height: 100dvh; }
-.sidebar {
-  background: var(--sidebar); border-right: 1px solid var(--border);
-  display: flex; flex-direction: column; padding: 14px 12px; min-height: 0;
-}
-.sidebar-top { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 16px; }
-.new-chat { width: 100%; justify-content: flex-start; margin-bottom: 18px; }
-.nav-label {
-  font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  color: var(--muted); padding: 0 10px 8px;
-}
-.nav { display: grid; gap: 2px; }
-.nav a {
-  display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 10px;
-  border-radius: var(--r-sm); color: var(--ink-2); font-weight: 500; font-size: 14.5px;
-  transition: background-color 160ms var(--ease), color 160ms var(--ease);
-}
-.nav a:hover { background: rgba(28, 27, 25, 0.05); color: var(--ink); text-decoration: none; }
-.nav a[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
-.nav a[aria-current="page"] svg { color: var(--accent); }
-.nav .nav-desc { display: block; font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.3; }
-.sidebar-tip {
-  margin-top: 24px; padding: 14px; border-radius: var(--r-md);
-  background: rgba(255, 255, 255, 0.55); border: 1px solid var(--border);
-  font-size: 13px; color: var(--ink-2);
-}
-.sidebar-tip strong { display: block; color: var(--ink); font-weight: 600; margin-bottom: 4px; }
-.sidebar-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
-.user-chip { display: flex; align-items: center; gap: 10px; padding: 8px 6px; }
-.avatar {
-  width: 34px; height: 34px; flex: none; border-radius: 50%;
-  background: var(--accent-soft); color: var(--accent); display: grid; place-items: center;
-  font-weight: 600; font-size: 14px;
-}
-.user-chip .meta { min-width: 0; flex: 1; }
-.user-chip .name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.user-chip .mail { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-.main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.topbar { display: none; }
-
-.scrim { display: none; }
-.mobile-only { display: none; }
-@media (max-width: 900px) { .mobile-only { display: inline-grid; } }
-@media (max-width: 900px) {
-  .shell { grid-template-columns: 1fr; }
-  .sidebar {
-    position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 40;
-    transform: translateX(-102%); transition: transform 240ms var(--ease);
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
-  }
-  .sidebar[data-open="true"] { transform: none; }
-  .scrim[data-open="true"] { display: block; position: fixed; inset: 0; background: rgba(20, 20, 18, 0.45); z-index: 30; }
-  .topbar {
-    display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px;
-    border-bottom: 1px solid var(--border); background: var(--bg); flex: none;
-  }
-  .topbar .title { font-weight: 600; font-size: 15px; }
-}
-
 /* ---------- Page scaffold (Documents / Settings) ---------- */
 .page { flex: 1; overflow-y: auto; }
 .page-inner { max-width: 880px; margin: 0 auto; padding: 40px 24px 64px; }

@@ -3,32 +3,51 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, BookOpen, CalendarDays, FileText, GraduationCap, LogOut, Menu, MessagesSquare, Newspaper, Settings, Sparkles, SquarePen, X } from "lucide-react";
+import {
+  Bell, BookOpen, CalendarDays, ChevronDown, FileText, GraduationCap, LogOut, Menu, MessageCircle, Newspaper,
+  Search, Settings, Sparkles, UserPlus, Users, X, type LucideIcon,
+} from "lucide-react";
 import Avatar from "./Avatar";
-import { api, timeAgo } from "@/lib/client";
+import Rightbar from "./Rightbar";
+import { api, timeAgo, type PublicUser } from "@/lib/client";
 import { forgetIdentity } from "@/lib/e2e";
 
 type ShellUser = { username: string; email: string; avatar: string; role: "student" | "teacher"; student_code: string | null };
 type Notification = { id: number; text: string; link: string; read: number; created_at: string };
+type NavItem = { href: string; label: string; short?: string; icon: LucideIcon; teacherOnly?: boolean };
 
-const NAV = [
-  { href: "/feed", label: "Мэдээ", icon: Newspaper },
-  { href: "/messages", label: "Чат", icon: MessagesSquare },
-  { href: "/calendar", label: "Календарь", icon: CalendarDays },
-  { href: "/documents", label: "Баримт бичиг", icon: FileText },
-  { href: "/chat", label: "AI туслах", icon: Sparkles },
-  { href: "/handbook", label: "Журам", icon: BookOpen },
-  { href: "/teacher", label: "Багшийн хэсэг", icon: GraduationCap, teacherOnly: true },
-  { href: "/settings", label: "Тохиргоо", icon: Settings },
+/** The menu, in runs: the student's own sections, then the school's, then settings under a line. */
+const GROUPS: { label?: string; divider?: boolean; items: NavItem[] }[] = [
+  {
+    items: [
+      { href: "/feed", label: "Мэдээ", icon: Newspaper },
+      { href: "/messages", label: "Чат", icon: MessageCircle },
+      { href: "/calendar", label: "Календарь", icon: CalendarDays },
+      { href: "/documents", label: "Баримт бичиг", short: "Баримт", icon: FileText },
+      { href: "/chat", label: "AI туслах", short: "AI", icon: Sparkles },
+    ],
+  },
+  {
+    label: "Сургууль",
+    items: [
+      { href: "/friends", label: "Найзууд", icon: Users },
+      { href: "/handbook", label: "Журам, стандарт", short: "Журам", icon: BookOpen },
+      { href: "/teacher", label: "Багшийн хэсэг", short: "Багш", icon: GraduationCap, teacherOnly: true },
+    ],
+  },
+  { divider: true, items: [{ href: "/settings", label: "Тохиргоо", icon: Settings }] },
 ];
+
+/** Pages that need the full width between the bars, so the right bar steps aside. */
+const WIDE = ["/calendar", "/documents"];
 
 export default function Shell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [bell, setBell] = useState(false);
+  const [open, setOpen] = useState(false); // mobile menu
+  const [panel, setPanel] = useState<"" | "bell" | "profile">("");
   const [notes, setNotes] = useState<{ notifications: Notification[]; unread: number; unreadChats: number }>({ notifications: [], unread: 0, unreadChats: 0 });
-  const bellRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
     api("/api/notifications").then(setNotes).catch(() => {});
@@ -41,36 +60,27 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
 
   useEffect(() => {
     setOpen(false);
-    setBell(false);
+    setPanel("");
   }, [pathname]);
   useEffect(() => {
-    if (!open && !bell) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (setOpen(false), setBell(false));
-    const onClick = (e: MouseEvent) => bell && !bellRef.current?.contains(e.target as Node) && setBell(false);
+    if (!open && !panel) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (setOpen(false), setPanel(""));
+    const onClick = (e: MouseEvent) => panel && !actionsRef.current?.contains(e.target as Node) && setPanel("");
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onClick);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousedown", onClick);
     };
-  }, [open, bell]);
-
-  const nav = NAV.filter((n) => !n.teacherOnly || user.role === "teacher");
-  const current = nav.find((n) => pathname.startsWith(n.href));
+  }, [open, panel]);
 
   async function toggleBell() {
-    const next = !bell;
-    setBell(next);
+    const next = panel === "bell" ? "" : "bell";
+    setPanel(next);
     if (next && notes.unread) {
       await api("/api/notifications", "POST").catch(() => {});
       setNotes((n) => ({ ...n, unread: 0 }));
     }
-  }
-
-  async function newChat() {
-    await fetch("/api/chat/new", { method: "POST" });
-    window.dispatchEvent(new Event("ufe:new-chat"));
-    router.refresh();
   }
 
   async function logout() {
@@ -80,96 +90,157 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
     router.refresh();
   }
 
-  const bellButton = (
-    <div className="bell" ref={bellRef}>
-      <button className="icon-btn" onClick={toggleBell} aria-label={`Мэдэгдэл${notes.unread ? ` (${notes.unread} шинэ)` : ""}`} aria-expanded={bell}>
-        <Bell size={19} />
-        {notes.unread > 0 && <span className="dot" aria-hidden="true" />}
-      </button>
-      {bell && (
-        <div className="bell-panel" role="dialog" aria-label="Мэдэгдэл">
-          <h2>Мэдэгдэл</h2>
-          {notes.notifications.length === 0 ? (
-            <p className="bell-empty">Одоогоор мэдэгдэл алга. Найзын хүсэлт, шалгалтын тов, зарлал энд харагдана.</p>
-          ) : (
-            <ul>
-              {notes.notifications.map((n) => (
-                <li key={n.id} data-unread={!n.read}>
-                  <Link href={n.link || "/feed"}>
-                    {n.text}
-                    <time>{timeAgo(n.created_at)}</time>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  const wide = WIDE.some((p) => pathname.startsWith(p));
 
   return (
-    <div className="shell">
+    <div className="app">
       <a href="#main" className="skip-link">Үндсэн агуулга руу шилжих</a>
-      <div className="scrim" data-open={open} onClick={() => setOpen(false)} aria-hidden="true" />
 
-      <aside className="sidebar" data-open={open} aria-label="Үндсэн цэс">
-        <div className="sidebar-top">
-          <Link href="/feed" className="brand" style={{ color: "var(--ink)", textDecoration: "none" }}>
-            <span className="brand-mark" aria-hidden="true">U</span>
-            UFE Hub
-          </Link>
-          <span style={{ display: "flex", gap: 2 }}>
-            <span className="desktop-only">{bellButton}</span>
-            <button className="icon-btn mobile-only" onClick={() => setOpen(false)} aria-label="Цэс хаах">
-              <X size={20} />
-            </button>
-          </span>
-        </div>
-
-        <nav className="nav">
-          {nav.map(({ href, label, icon: Icon }) => (
-            <Link key={href} href={href} aria-current={pathname.startsWith(href) ? "page" : undefined}>
-              <Icon size={19} strokeWidth={1.8} />
-              <span style={{ flex: 1 }}>{label}</span>
-              {href === "/messages" && notes.unreadChats > 0 && <span className="badge">{notes.unreadChats}</span>}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="sidebar-foot">
-          <div className="user-chip">
-            <Avatar user={user} />
-            <span className="meta">
-              <div className="name">{user.username}</div>
-              <div className="mail">{user.role === "teacher" ? "Багш" : user.student_code || user.email}</div>
-            </span>
-            <button className="icon-btn" onClick={logout} aria-label="Гарах" title="Гарах">
-              <LogOut size={18} />
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      <div className="main">
-        <header className="topbar">
-          <button className="icon-btn" onClick={() => setOpen(true)} aria-label="Цэс нээх" aria-expanded={open}>
+      <header className="tb">
+        <div className="tb-side">
+          <button className="icon-btn mobile-only" onClick={() => setOpen(true)} aria-label="Цэс нээх" aria-expanded={open}>
             <Menu size={22} />
           </button>
-          <span className="title">{current?.label ?? "UFE Hub"}</span>
-          <span style={{ marginLeft: "auto", display: "flex" }}>
-            {pathname === "/chat" && (
-              <button className="icon-btn" onClick={newChat} aria-label="Шинэ яриа">
-                <SquarePen size={19} />
-              </button>
-            )}
-            {bellButton}
-          </span>
-        </header>
-        <div id="main" className="main" tabIndex={-1} style={{ flex: 1, outline: "none" }}>
+          <Link href="/feed" className="brand">
+            <span className="brand-mark" aria-hidden="true">U</span>
+            <span className="brand-name">UFE Hub</span>
+          </Link>
+        </div>
+        <div className="tb-mid">
+          <SearchBox />
+        </div>
+        <div className="tb-side tb-actions" ref={actionsRef}>
+          <button className="icon-btn round" onClick={toggleBell} aria-label={`Мэдэгдэл${notes.unread ? ` (${notes.unread} шинэ)` : ""}`} aria-expanded={panel === "bell"}>
+            <Bell size={19} />
+            {notes.unread > 0 && <span className="dot" aria-hidden="true" />}
+          </button>
+          <button className="profile-chip" onClick={() => setPanel(panel === "profile" ? "" : "profile")} aria-expanded={panel === "profile"} aria-haspopup="menu">
+            <Avatar user={user} size={36} />
+            <span className="profile-text">
+              <strong>{user.username}</strong>
+              <small>{user.role === "teacher" ? "Багш" : user.student_code || user.email}</small>
+            </span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </button>
+
+          {panel === "bell" && (
+            <div className="pop bell-panel" role="dialog" aria-label="Мэдэгдэл">
+              <h2>Мэдэгдэл</h2>
+              {notes.notifications.length === 0 ? (
+                <p className="bell-empty">Одоогоор мэдэгдэл алга. Найзын хүсэлт, шалгалтын тов, зарлал энд харагдана.</p>
+              ) : (
+                <ul>
+                  {notes.notifications.map((n) => (
+                    <li key={n.id} data-unread={!n.read}>
+                      <Link href={n.link === "/messages" && n.text.includes("найзын хүсэлт") ? "/friends" : n.link || "/feed"}>
+                        {n.text}
+                        <time>{timeAgo(n.created_at)}</time>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {panel === "profile" && (
+            <div className="pop menu" role="menu">
+              <Link href="/settings" role="menuitem"><Settings size={17} /> Тохиргоо</Link>
+              <button role="menuitem" onClick={logout}><LogOut size={17} /> Гарах</button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      <div className="scrim" data-open={open} onClick={() => setOpen(false)} aria-hidden="true" />
+      <div className="frame">
+        <aside className="lb" data-open={open} aria-label="Үндсэн цэс">
+          <button className="icon-btn mobile-only lb-close" onClick={() => setOpen(false)} aria-label="Цэс хаах">
+            <X size={20} />
+          </button>
+          <nav>
+            {GROUPS.map((group) => {
+              const items = group.items.filter((i) => !i.teacherOnly || user.role === "teacher");
+              return (
+                <div key={items[0].href}>
+                  {group.label && <p className="lb-label">{group.label}</p>}
+                  {(group.divider || group.label) && <hr className={group.label ? "lb-rule rail-only" : "lb-rule"} />}
+                  {items.map(({ href, label, short, icon: Icon }) => (
+                    <Link key={href} href={href} className="lb-link" aria-current={pathname.startsWith(href) ? "page" : undefined}>
+                      <Icon size={20} aria-hidden="true" />
+                      <span className="lb-full">{label}</span>
+                      <span className="lb-short">{short ?? label}</span>
+                      {href === "/messages" && notes.unreadChats > 0 && <span className="badge">{notes.unreadChats}</span>}
+                    </Link>
+                  ))}
+                </div>
+              );
+            })}
+          </nav>
+        </aside>
+
+        <div id="main" className="main" tabIndex={-1}>
           {children}
         </div>
+
+        {!wide && <Rightbar />}
       </div>
+    </div>
+  );
+}
+
+type Found = { users: (PublicUser & { friend: boolean })[]; docs: { slug: string; title: string }[] };
+
+/** Search across people (by name or student code) and the handbook. */
+function SearchBox() {
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<Found | null>(null);
+  const [focused, setFocused] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) return setFound(null);
+    const t = setTimeout(() => api<Found>(`/api/search?q=${encodeURIComponent(term)}`).then(setFound).catch(() => {}), 180);
+    return () => clearTimeout(t);
+  }, [q]);
+  useEffect(() => {
+    setQ("");
+    setFocused(false);
+  }, [pathname]);
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => !boxRef.current?.contains(e.target as Node) && setFocused(false);
+    window.addEventListener("mousedown", onClick);
+    return () => window.removeEventListener("mousedown", onClick);
+  }, []);
+
+  const empty = found && !found.users.length && !found.docs.length;
+  return (
+    <div className="search-box" ref={boxRef}>
+      <Search size={17} aria-hidden="true" />
+      <label htmlFor="global-search" className="sr-only">Хайх</label>
+      <input id="global-search" type="search" autoComplete="off" placeholder="Хүн, оюутны код, журам хайх" value={q}
+        onChange={(e) => setQ(e.target.value)} onFocus={() => setFocused(true)} onKeyDown={(e) => e.key === "Escape" && setFocused(false)} />
+      {focused && found && (
+        <div className="pop search-results">
+          {empty && <p className="bell-empty">«{q.trim()}» гэж хайхад юу ч олдсонгүй.</p>}
+          {found.users.length > 0 && <h2>Хүмүүс</h2>}
+          {found.users.map((u) => (
+            <Link key={u.id} href={u.friend ? `/messages?with=${u.id}` : `/friends?code=${u.student_code ?? ""}`} className="search-row">
+              <Avatar user={u} size={34} />
+              <span><strong>{u.username}</strong><small>{u.role === "teacher" ? "Багш" : u.student_code}</small></span>
+              {u.friend ? <MessageCircle size={16} aria-hidden="true" /> : <UserPlus size={16} aria-hidden="true" />}
+            </Link>
+          ))}
+          {found.docs.length > 0 && <h2>Журам, стандарт</h2>}
+          {found.docs.map((d) => (
+            <Link key={d.slug} href={`/handbook/${d.slug}`} className="search-row">
+              <span className="row-icon" aria-hidden="true"><BookOpen size={16} /></span>
+              <span><strong>{d.title}</strong></span>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
