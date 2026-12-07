@@ -71,7 +71,8 @@ export function runActions(user: User, answer: string): string[] {
             break;
           }
           const info = db.prepare("INSERT INTO docs (user_id, template, title, data) VALUES (?,?,?,?)").run(user.id, d.template, d.title, JSON.stringify(d.data));
-          results.push(`Баримтын ноорог үүслээ: **${d.title}** — [Засварлагчид нээх](/documents?open=${Number(info.lastInsertRowid)})`);
+          const docId = Number(info.lastInsertRowid);
+          results.push(`Баримт бэлэн боллоо: **${d.title}** — [⬇ Word татах](/api/docs/download?id=${docId}) · [Засварлагчид нээх](/documents?open=${docId})`);
           break;
         }
         case "find_exams": {

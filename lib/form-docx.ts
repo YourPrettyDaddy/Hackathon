@@ -1,65 +1,40 @@
-// Word (.docx) + print output for application forms (browser only). Mirrors FORM_PAGE_CSS:
+// Word (.docx) + print output for application forms. The builder runs in the browser and in Node. Mirrors FORM_PAGE_CSS:
 // A4, margins 2 / 2 / 3 / 1.5 cm, Times New Roman 12pt, 1.5 lines; addressee block on the right half,
 // centred bold title, justified paragraphs with a first-line indent, signature block.
-import { htmlToBlocks } from "./esha";
+import { htmlToBlocks, type Run } from "./html-blocks";
 import { FORM_PAGE_CSS } from "./forms";
 
 const cm = (n: number) => Math.round(n * 567); // twips
 const FONT = "Times New Roman";
 
 /** Unfilled blanks are highlighted labels on screen; on paper they become a dotted line. */
-function paperHtml(html: string) {
+export function paperHtml(html: string) {
   return html.replace(/<span class="f-blank">[\s\S]*?<\/span>/g, "....................");
 }
 
-export async function exportFormDocx(title: string, html: string) {
-  const { AlignmentType, Document, Packer, Paragraph, TextRun, UnderlineType } = await import("docx");
-  const root = new DOMParser().parseFromString(`<div>${paperHtml(html)}</div>`, "text/html").body.firstElementChild!;
-
-  // Inline formatting from the editable page; blocks inside one element become line breaks.
-  const runsOf = (el: Element, force: { bold?: boolean; italics?: boolean } = {}) => {
-    const out: InstanceType<typeof TextRun>[] = [];
-    htmlToBlocks(el.innerHTML).forEach((b, i) =>
-      b.runs.forEach((r, j) =>
-        out.push(
-          new TextRun({
-            text: r.text, font: FONT, size: 24,
-            bold: r.bold || force.bold, italics: r.italic || force.italics,
-            underline: r.underline ? { type: UnderlineType.SINGLE } : undefined,
-            break: i > 0 && j === 0 ? 1 : undefined,
-          })
-        )
-      )
-    );
-    return out;
-  };
-
+/** Build the Word document for a form page (works in the browser and in Node). */
+export async function buildFormDocument(title: string, html: string) {
+  const { AlignmentType, Document, Paragraph, TextRun, UnderlineType } = await import("docx");
+  const runsOf = (runs: Run[], force: { bold?: boolean; italics?: boolean } = {}) =>
+    runs.map((r) => new TextRun({
+      text: r.text, font: FONT, size: 24,
+      bold: r.bold || force.bold, italics: r.italic || force.italics,
+      underline: r.underline ? { type: UnderlineType.SINGLE } : undefined,
+    }));
   const spacing = { before: 0, after: 120, line: 360 };
-  const paragraphs: InstanceType<typeof Paragraph>[] = [];
-  root.childNodes.forEach((node) => {
-    if (!(node instanceof Element)) {
-      const t = (node.textContent ?? "").trim();
-      if (t) paragraphs.push(new Paragraph({ spacing, children: [new TextRun({ text: t, font: FONT, size: 24 })] }));
-      return;
+  let signFirst = true;
+  const paragraphs = htmlToBlocks(paperHtml(html)).map((b) => {
+    if (b.cls === "f-to") return new Paragraph({ indent: { left: cm(8) }, spacing: { before: 0, after: 480, line: 360 }, children: runsOf(b.runs) });
+    if (b.cls === "f-title" || b.type === "h") return new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 360, line: 360 }, children: runsOf(b.runs, { bold: true }) });
+    if (b.cls === "f-subject") return new Paragraph({ alignment: AlignmentType.CENTER, spacing, children: runsOf(b.runs, { italics: true }) });
+    if (b.cls === "f-sign") {
+      const p = new Paragraph({ indent: { left: cm(6.5) }, spacing: { before: signFirst ? 600 : 0, after: 80, line: 360 }, children: runsOf(b.runs) });
+      signFirst = false;
+      return p;
     }
-    const cls = node.getAttribute("class") ?? "";
-    if (cls.includes("f-to")) {
-      paragraphs.push(new Paragraph({ indent: { left: cm(8) }, spacing: { before: 0, after: 480, line: 360 }, children: runsOf(node) }));
-    } else if (cls.includes("f-title") || node.tagName === "H1") {
-      paragraphs.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 360, line: 360 }, children: runsOf(node, { bold: true }) }));
-    } else if (cls.includes("f-subject")) {
-      paragraphs.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing, children: runsOf(node, { italics: true }) }));
-    } else if (cls.includes("f-sign")) {
-      const ps = node.querySelectorAll("p");
-      (ps.length ? [...ps] : [node]).forEach((p, i) =>
-        paragraphs.push(new Paragraph({ indent: { left: cm(6.5) }, spacing: { before: i ? 0 : 600, after: 80, line: 360 }, children: runsOf(p) }))
-      );
-    } else {
-      paragraphs.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, indent: { firstLine: cm(1.25) }, spacing, children: runsOf(node) }));
-    }
+    return new Paragraph({ alignment: AlignmentType.JUSTIFIED, indent: { firstLine: cm(1.25) }, spacing, children: runsOf(b.runs) });
   });
-
-  const doc = new Document({
+  return new Document({
     creator: "UFE Hub",
     title,
     styles: { default: { document: { run: { font: FONT, size: 24 } } } },
@@ -68,7 +43,12 @@ export async function exportFormDocx(title: string, html: string) {
       children: paragraphs,
     }],
   });
-  const blob = await Packer.toBlob(doc);
+}
+
+/** Browser: build and download. */
+export async function exportFormDocx(title: string, html: string) {
+  const { Packer } = await import("docx");
+  const blob = await Packer.toBlob(await buildFormDocument(title, html));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "ergodol"}.docx`;

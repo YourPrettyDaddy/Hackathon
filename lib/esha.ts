@@ -67,43 +67,10 @@ export function newDoc(template: TemplateId, author: { username: string; student
 export const newSection = (): Section => text("Шинэ бүлэг", "Бичвэрээ энд бичнэ.");
 
 // ---- rich text → neutral blocks (used for sanitising and for the Word export) ----
-export type Run = { text: string; bold?: boolean; italic?: boolean; underline?: boolean };
-export type Block = { type: "p" | "h" | "li"; runs: Run[] };
-
-/** Flatten the editor's HTML into paragraphs, sub-headings and bullet items. Unknown markup is dropped. */
-export function htmlToBlocks(html: string): Block[] {
-  const root = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html").body.firstElementChild!;
-  const blocks: Block[] = [];
-  let open: Block | null = null;
-  const flush = () => {
-    if (open && open.runs.some((r) => r.text.trim())) blocks.push(open);
-    open = null;
-  };
-  const walk = (node: Node, fmt: Omit<Run, "text">, type: Block["type"]) => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const t = (node.textContent ?? "").replace(/\s+/g, " ");
-      if (!t) return;
-      open ??= { type, runs: [] };
-      open.runs.push({ text: t, ...fmt });
-      return;
-    }
-    if (!(node instanceof HTMLElement)) return;
-    const tag = node.tagName;
-    if (tag === "BR") return flush();
-    const next = { ...fmt };
-    if (tag === "B" || tag === "STRONG") next.bold = true;
-    if (tag === "I" || tag === "EM") next.italic = true;
-    if (tag === "U") next.underline = true;
-    const isBlock = ["P", "DIV", "LI", "H1", "H2", "H3", "H4", "UL", "OL"].includes(tag);
-    const childType: Block["type"] = tag === "LI" ? "li" : /^H\d$/.test(tag) ? "h" : tag === "P" || tag === "DIV" ? "p" : type;
-    if (isBlock) flush();
-    node.childNodes.forEach((c) => walk(c, next, childType));
-    if (isBlock) flush();
-  };
-  root.childNodes.forEach((c) => walk(c, {}, "p"));
-  flush();
-  return blocks;
-}
+// DOM-free so the same conversion runs in the browser and on the server (chat download links).
+import { htmlToBlocks, type Block, type Run } from "./html-blocks";
+export { htmlToBlocks };
+export type { Block, Run };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 

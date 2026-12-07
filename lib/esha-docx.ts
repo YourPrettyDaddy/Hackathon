@@ -7,8 +7,9 @@ const cm = (n: number) => Math.round(n * 567); // twips
 const pt = (n: number) => n * 2; // half-points
 const FONT = PAGE.font;
 
-export async function exportDocx(title: string, data: DocData) {
-  const { AlignmentType, Document, Footer, Header, LevelFormat, NumberFormat, Packer, PageNumber, Paragraph, TableOfContents, TextRun, UnderlineType } = await import("docx");
+/** Build the Word document (works in the browser and in Node). */
+export async function buildEshaDocument(title: string, data: DocData) {
+  const { AlignmentType, Document, Footer, Header, LevelFormat, NumberFormat, PageNumber, Paragraph, TableOfContents, TextRun, UnderlineType } = await import("docx");
 
   const page = {
     size: { width: cm(21), height: cm(29.7) },
@@ -113,10 +114,18 @@ export async function exportDocx(title: string, data: DocData) {
     sections,
   });
 
-  const blob = await Packer.toBlob(doc);
+  return doc;
+}
+
+export const docxFileName = (title: string, fallback = "barimt") => `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || fallback}.docx`;
+
+/** Browser: build and download. */
+export async function exportDocx(title: string, data: DocData) {
+  const { Packer } = await import("docx");
+  const blob = await Packer.toBlob(await buildEshaDocument(title, data));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "barimt"}.docx`;
+  a.download = docxFileName(title);
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
