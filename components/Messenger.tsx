@@ -7,7 +7,7 @@ import Loader from "./Loader";
 import { api, clock, type PublicUser } from "@/lib/client";
 import { decryptText, e2eAvailable, encryptText, hasIdentity, newChatKey, openChatKey, unlockIdentity, wrapChatKey } from "@/lib/e2e";
 
-type Member = PublicUser & { pubkey: string | null };
+type Member = PublicUser & { pubkey: string | null; pending?: number | boolean };
 type Friend = Member & { friendship_id: number };
 type Chat = { id: number; is_group: number; name: string; enc_key: string; last_id: number | null; last_at: string | null; unread: number; members: Member[] };
 type Msg = { id: number; sender_id: number; text: string; created_at: string };
@@ -43,6 +43,24 @@ export default function Messenger({ me }: { me: PublicUser }) {
 
   const active = chats?.find((c) => c.id === activeId) ?? null;
 
+  // Deliver the chat key to members who were added before they had a key pair and have one now.
+  const delivered = useRef(new Set<string>());
+  useEffect(() => {
+    if (!chats) return;
+    for (const c of chats) {
+      if (!c.enc_key) continue;
+      for (const m of c.members) {
+        const tag = `${c.id}:${m.id}`;
+        if (!m.pending || !m.pubkey || m.id === me.id || delivered.current.has(tag)) continue;
+        delivered.current.add(tag);
+        const pubOf = (uid: number) => c.members.find((x) => x.id === uid)?.pubkey ?? undefined;
+        openChatKey(c.enc_key, pubOf)
+          .then(async ({ raw }) => api(`/api/chats/${c.id}`, "PUT", { userId: m.id, encKey: await wrapChatKey(raw, m.pubkey!, me.id) }))
+          .catch(() => delivered.current.delete(tag));
+      }
+    }
+  }, [chats, me.id]);
+
   /** Open the direct chat with a friend, creating it (and its key) on first use. */
   async function openDirect(f: Friend) {
     setNotice("");
@@ -63,11 +81,10 @@ export default function Messenger({ me }: { me: PublicUser }) {
 
   async function createChat(members: Member[], name: string) {
     if (!myPub) throw new Error("Шифрлэлтийн түлхүүр бэлэн биш байна. Хуудсаа дахин ачаална уу.");
-    const missing = members.find((m) => !m.pubkey);
-    if (missing) throw new Error(`${missing.username} хараахан нэвтэрч түлхүүрээ үүсгээгүй байна.`);
     const raw = newChatKey();
     const keys: Record<number, string> = { [me.id]: await wrapChatKey(raw, myPub, me.id) };
-    for (const m of members) keys[m.id] = await wrapChatKey(raw, m.pubkey!, me.id);
+    // A friend without a key pair yet gets theirs delivered automatically once they create it.
+    for (const m of members) keys[m.id] = m.pubkey ? await wrapChatKey(raw, m.pubkey, me.id) : "";
     const { id } = await api<{ id: number }>("/api/chats", "POST", { memberIds: members.map((m) => m.id), name, isGroup: members.length > 1, keys });
     return id;
   }
@@ -324,6 +341,12 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
   const key = useCallback(() => openChatKey(chat.enc_key, pubOf), [chat.enc_key, pubOf]);
 
   const load = useCallback(async () => {
+    if (!chat.enc_key) {
+      // Added before we had a key pair: the key arrives once a member opens Messages.
+      setMessages([]);
+      setError("Энэ чатын түлхүүр удахгүй ирнэ — найз тань UFE Hub-ийн чатыг нээхэд автоматаар хүлээж авна. Дараа нь бүх мессеж харагдана.");
+      return;
+    }
     try {
       const { key: k } = await key();
       const { messages: rows } = await api<{ messages: { id: number; sender_id: number; iv: string; ct: string; created_at: string }[] }>(`/api/chats/${chat.id}`);
@@ -387,9 +410,8 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
   }
   async function addMember(f: Friend) {
     try {
-      if (!f.pubkey) throw new Error(`${f.username} хараахан түлхүүрээ үүсгээгүй байна.`);
       const { raw } = await key();
-      await api(`/api/chats/${chat.id}`, "PATCH", { userId: f.id, encKey: await wrapChatKey(raw, f.pubkey, me.id) });
+      await api(`/api/chats/${chat.id}`, "PATCH", { userId: f.id, encKey: f.pubkey ? await wrapChatKey(raw, f.pubkey, me.id) : "" });
       setMenu("");
       onChanged();
     } catch (err) {

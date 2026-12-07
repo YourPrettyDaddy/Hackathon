@@ -31,14 +31,31 @@ export const POST = route<{ id: string }>(({ user, params, body }) => {
   return { id: Number(info.lastInsertRowid) };
 });
 
-/** Add a friend to a group. The caller wraps the chat key for the new member. */
+/** Add a friend to a group. The caller wraps the chat key for the new member ("" if they have no key pair yet). */
 export const PATCH = route<{ id: string }>(({ user, params, body }) => {
   const chat = member(id(params.id), user.id);
   if (!chat.is_group) bad("Хувийн чатад гишүүн нэмэх боломжгүй.");
   const uid = id(body.userId);
   if (!areFriends(user.id, uid)) bad("Зөвхөн найзаа нэмнэ.", 403);
   if (typeof body.encKey !== "string" || body.encKey.length > 600) bad("Чатын түлхүүр дутуу байна.");
+  if (body.encKey === "" && (db.prepare("SELECT pubkey IS NOT NULL AS ok FROM users WHERE id = ?").get(uid) as { ok: number } | undefined)?.ok)
+    bad("Чатын түлхүүр дутуу байна.");
   db.prepare("INSERT OR IGNORE INTO chat_members (chat_id, user_id, enc_key) VALUES (?,?,?)").run(chat.id, uid, body.encKey);
+});
+
+/**
+ * Deliver the chat key to a member who was added before they had a key pair: { userId, encKey }.
+ * Only a member who holds the key can call this, and only for a member whose copy is still pending.
+ */
+export const PUT = route<{ id: string }>(({ user, params, body }) => {
+  const chat = member(id(params.id), user.id);
+  const mine = db.prepare("SELECT enc_key FROM chat_members WHERE chat_id = ? AND user_id = ?").get(chat.id, user.id) as { enc_key: string };
+  if (!mine.enc_key) bad("Танд энэ чатын түлхүүр алга.", 403);
+  if (typeof body.encKey !== "string" || !body.encKey || body.encKey.length > 600) bad("Чатын түлхүүр дутуу байна.");
+  const info = db
+    .prepare("UPDATE chat_members SET enc_key = ? WHERE chat_id = ? AND user_id = ? AND enc_key = ''")
+    .run(body.encKey, chat.id, id(body.userId));
+  return { delivered: Number(info.changes) > 0 };
 });
 
 /**

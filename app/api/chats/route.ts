@@ -12,13 +12,16 @@ export const GET = route(({ user }) => {
        ORDER BY COALESCE(last_id, 0) DESC, c.id DESC`
     )
     .all({ me: user.id }) as { id: number }[];
-  const members = db.prepare(`SELECT cm.chat_id, ${PUB}, u.pubkey FROM chat_members cm JOIN users u ON u.id = cm.user_id WHERE cm.chat_id = ?`);
+  // pending = this member has no copy of the chat key yet (they had no key pair when added).
+  const members = db.prepare(`SELECT cm.chat_id, ${PUB}, u.pubkey, cm.enc_key = '' AS pending FROM chat_members cm JOIN users u ON u.id = cm.user_id WHERE cm.chat_id = ?`);
   return { me: user.id, chats: chats.map((c) => ({ ...c, members: members.all(c.id) })) };
 });
 
 /**
  * Create a direct or group chat. The creator generates the chat key in the browser and sends it
  * already wrapped for every member (`keys[userId]`), so the server never holds a usable key.
+ * A friend who has not created their key pair yet gets "" (pending); a member who holds the key
+ * delivers it later (PUT /api/chats/:id) — so friends can start chatting right away.
  */
 export const POST = route(({ user, body }) => {
   const others: number[] = Array.isArray(body.memberIds) ? [...new Set<number>(body.memberIds.map(Number))].filter((m) => m !== user.id) : [];
@@ -41,7 +44,13 @@ export const POST = route(({ user, body }) => {
   }
   const all = [user.id, ...others];
   const keys = body.keys as Record<string, unknown>;
-  for (const m of all) if (typeof keys?.[m] !== "string" || (keys[m] as string).length > 600) bad("Чатын түлхүүр дутуу байна.");
+  const hasPub = db.prepare("SELECT pubkey IS NOT NULL AS ok FROM users WHERE id = ?");
+  for (const m of all) {
+    const k = keys?.[m];
+    if (typeof k !== "string" || k.length > 600) bad("Чатын түлхүүр дутуу байна.");
+    // Only a member who really has no key pair may be left pending — never the creator.
+    if (k === "" && (m === user.id || (hasPub.get(m) as { ok: number } | undefined)?.ok)) bad("Чатын түлхүүр дутуу байна.");
+  }
 
   const create = db.transaction(() => {
     const info = db.prepare("INSERT INTO chats (is_group, name, created_by) VALUES (?,?,?)").run(isGroup ? 1 : 0, name, user.id);
