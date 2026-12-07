@@ -9,9 +9,34 @@ declare global {
   var __hubDb: Database.Database | undefined;
 }
 
-function open() {
+/**
+ * Several processes can initialise a fresh DB at the same moment (`next build` workers). Switching a new file
+ * to WAL can report SQLITE_BUSY without honouring busy_timeout, so retry the whole setup with a short jittered wait.
+ */
+function open(): Database.Database {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return init();
+    } catch (e) {
+      if (attempt >= 30 || !/locked|busy/i.test(String((e as Error)?.message ?? e))) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 + Math.floor(Math.random() * 150));
+    }
+  }
+}
+
+function init() {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const db = new Database(DB_PATH);
+  try {
+    setup(db);
+    return db;
+  } catch (e) {
+    db.close(); // a failed attempt must not keep holding the lock
+    throw e;
+  }
+}
+
+function setup(db: Database.Database) {
   // Several processes can open a fresh DB at once (`next build` workers): wait for the lock instead of failing.
   db.pragma("busy_timeout = 10000");
   db.pragma("journal_mode = WAL");
@@ -275,7 +300,6 @@ function open() {
       PRIMARY KEY (user_id, template)
     );
   `);
-  return db;
 }
 
 export const db: Database.Database = globalThis.__hubDb ?? (globalThis.__hubDb = open());
