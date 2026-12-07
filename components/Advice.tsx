@@ -1,15 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CalendarClock, Check, Clock, GraduationCap, HandHelping, MapPin, X } from "lucide-react";
+import { CalendarClock, CalendarPlus, Check, Clock, GraduationCap, HandHelping, MapPin, Trash2, X } from "lucide-react";
+import { dayLabel, MAX_WEEKS, SLOT_LENGTHS } from "@/lib/advice-slots";
 import Avatar from "./Avatar";
 import Loader from "./Loader";
 import { api, ymd, type PublicUser } from "@/lib/client";
 
-type Mentor = PublicUser & { subjects: string; hours: string; room: string };
+type Slot = { id: number; date: string; start_time: string; end_time: string };
+type MySlot = Slot & { request_id: number | null; request_status: "pending" | "accepted" | null; booked_by: string | null };
+type Mentor = PublicUser & { subjects: string; hours: string; room: string; slots: Slot[] };
 type Person = { person_id: number; username: string; student_code: string | null; avatar: string; role: "student" | "teacher" };
 type Req = Person & { id: number; course: string; topic: string; date: string; start_time: string; status: "pending" | "accepted" | "declined"; reply: string };
-type Data = { profile: { subjects: string; hours: string; room: string } | null; mentors: Mentor[]; mine: Req[]; incoming: Req[] };
+type Data = { profile: { subjects: string; hours: string; room: string } | null; mentors: Mentor[]; mine: Req[]; incoming: Req[]; mySlots: MySlot[]; isTeacher: boolean };
 
 const STATUS = { pending: "Хүлээгдэж байна", accepted: "Зөвшөөрсөн", declined: "Татгалзсан" };
 const subjectsOf = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -58,6 +61,18 @@ export default function Advice() {
             </div>
           </section>
         )}
+
+        {data.profile ? (
+          <SlotManager slots={data.mySlots} onAdded={load} onDelete={(id) => act({ action: "slot-delete", id }, "Цагийг хаслаа.")} report={setStatus} />
+        ) : data.isTeacher ? (
+          <section className="card ad-become">
+            <CalendarPlus size={20} aria-hidden="true" />
+            <div>
+              <strong>Сул цагаа нээж оюутнуудад цаг өгөх үү?</strong>
+              <p>Доорх «Ментороор бүртгүүлэх» хэсэгт хичээл, өрөөгөө бичээд хадгалмагц энд сул цагаа нэмэх боломжтой болно.</p>
+            </div>
+          </section>
+        ) : null}
 
         {data.mine.length > 0 && (
           <section aria-labelledby="ad-mine">
@@ -111,16 +126,24 @@ export default function Advice() {
   );
 }
 
-function MentorCard({ mentor: m, onRequest }: { mentor: Mentor; onRequest: (r: { course: string; date: string; start: string; topic: string }) => Promise<boolean> }) {
+function MentorCard({ mentor: m, onRequest }: { mentor: Mentor; onRequest: (r: { course: string; date?: string; start?: string; topic: string; slotId?: number }) => Promise<boolean> }) {
   const subjects = subjectsOf(m.subjects);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ course: subjects[0] ?? "", date: "", start: "", topic: "" });
+  const [slotId, setSlotId] = useState<number | null>(null);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
+  const hasSlots = m.slots.length > 0;
+  const days = [...new Set(m.slots.map((s) => s.date))];
+  const picked = m.slots.find((s) => s.id === slotId);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (await onRequest(form)) {
+    const ok = hasSlots
+      ? slotId !== null && (await onRequest({ course: form.course, topic: form.topic, slotId }))
+      : await onRequest(form);
+    if (ok) {
       setOpen(false);
+      setSlotId(null);
       setForm({ course: subjects[0] ?? "", date: "", start: "", topic: "" });
     }
   }
@@ -147,20 +170,40 @@ function MentorCard({ mentor: m, onRequest }: { mentor: Mentor; onRequest: (r: {
             <input className="input" required maxLength={80} list={`subj-${m.id}`} value={form.course} onChange={set("course")} />
             <datalist id={`subj-${m.id}`}>{subjects.map((s) => <option key={s} value={s} />)}</datalist>
           </label>
-          <div className="ad-when">
-            <label>Өдөр<input className="input" type="date" required min={ymd(new Date())} value={form.date} onChange={set("date")} /></label>
-            <label>Цаг<input className="input" type="time" required value={form.start} onChange={set("start")} /></label>
-          </div>
+          {hasSlots ? (
+            <fieldset className="ad-slots">
+              <legend>Сул цагаас сонгох</legend>
+              {days.map((d) => (
+                <div key={d} className="ad-slot-day">
+                  <span className="ad-slot-date">{dayLabel(d)}</span>
+                  <div className="ad-slot-chips">
+                    {m.slots.filter((s) => s.date === d).map((s) => (
+                      <button type="button" key={s.id} className="sk-chip ad-slot" aria-pressed={slotId === s.id} onClick={() => setSlotId(s.id)}>
+                        {s.start_time}–{s.end_time}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {picked && <p className="ad-picked"><Check size={14} aria-hidden="true" /> {dayLabel(picked.date)}, {picked.start_time}–{picked.end_time}</p>}
+            </fieldset>
+          ) : (
+            <div className="ad-when">
+              <label>Өдөр<input className="input" type="date" required min={ymd(new Date())} value={form.date} onChange={set("date")} /></label>
+              <label>Цаг<input className="input" type="time" required value={form.start} onChange={set("start")} /></label>
+            </div>
+          )}
           <label>Юу асуух вэ? <span className="ad-opt">(заавал биш)</span>
             <textarea className="input" rows={2} maxLength={500} value={form.topic} onChange={set("topic")} />
           </label>
           <div className="project-form-actions">
             <button type="button" className="btn btn-ghost small" onClick={() => setOpen(false)}>Болих</button>
-            <button className="btn btn-primary small">Хүсэлт илгээх</button>
+            <button className="btn btn-primary small" disabled={hasSlots && slotId === null}>Хүсэлт илгээх</button>
           </div>
         </form>
       ) : (
         <div className="sk-person-actions">
+          {hasSlots && <span className="ad-free"><CalendarClock size={14} aria-hidden="true" /> {m.slots.length} сул цаг</span>}
           <button className="btn btn-primary small" onClick={() => setOpen(true)}><CalendarClock size={14} /> Цаг авах</button>
         </div>
       )}
@@ -227,6 +270,80 @@ function MentorProfile({ profile, onSave, onStop }: { profile: Data["profile"]; 
           <button className="btn btn-primary">Хадгалах</button>
         </div>
       </form>
+    </section>
+  );
+}
+
+/** «Миний сул цаг»: a mentor opens bookable slots (one range split into N-minute slots, optionally weekly). */
+function SlotManager({ slots, onAdded, onDelete, report }: {
+  slots: MySlot[];
+  onAdded: () => unknown;
+  onDelete: (id: number) => void;
+  report: (s: { ok: boolean; text: string } | null) => void;
+}) {
+  const [form, setForm] = useState({ date: ymd(new Date(Date.now() + 86_400_000)), from: "14:00", to: "16:00", length: 30, weeks: 1 });
+  const [busy, setBusy] = useState(false);
+  const days = [...new Set(slots.map((s) => s.date))];
+  const free = slots.filter((s) => !s.request_id).length;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await api<{ added: number; skipped: number }>("/api/advice", "POST", { action: "slots", ...form });
+      report({ ok: true, text: `${r.added} сул цаг нэмэгдлээ.${r.skipped ? ` ${r.skipped} нь өмнө нь байсан.` : ""}` });
+      await onAdded();
+    } catch (err) {
+      report({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card ad-slotman" aria-labelledby="ad-slots-h">
+      <h2 id="ad-slots-h" className="sk-title"><CalendarPlus size={17} aria-hidden="true" /> Миний сул цаг <small>{free} сул · {slots.length - free} захиалсан</small></h2>
+      <p className="ad-lead">Оюутнууд эдгээр цагаас сонгож зөвлөгөө авах хүсэлт илгээнэ. Хүсэлтийг зөвшөөрөхөд хоёулангийн тань календарьт орно.</p>
+      <form className="ad-slot-form" onSubmit={submit}>
+        <label>Өдөр<input className="input" type="date" required min={ymd(new Date())} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
+        <label>Эхлэх<input className="input" type="time" required value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} /></label>
+        <label>Дуусах<input className="input" type="time" required value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} /></label>
+        <label>Нэг уулзалт
+          <select className="input" value={form.length} onChange={(e) => setForm({ ...form, length: Number(e.target.value) })}>
+            {SLOT_LENGTHS.map((l) => <option key={l} value={l}>{l} мин</option>)}
+          </select>
+        </label>
+        <label>Давтах
+          <select className="input" value={form.weeks} onChange={(e) => setForm({ ...form, weeks: Number(e.target.value) })}>
+            {Array.from({ length: MAX_WEEKS }, (_, i) => i + 1).map((w) => <option key={w} value={w}>{w === 1 ? "Зөвхөн энэ өдөр" : `${w} долоо хоног`}</option>)}
+          </select>
+        </label>
+        <button className="btn btn-primary" disabled={busy}>{busy ? <span className="spinner" aria-hidden="true" /> : <CalendarPlus size={16} />} Цаг нээх</button>
+      </form>
+
+      {days.length === 0 ? (
+        <p className="ad-none">Одоогоор нээлттэй цаг алга. Дээрээс өдөр, цагаа сонгоод «Цаг нээх» дарна уу.</p>
+      ) : (
+        <div className="ad-myslots">
+          {days.map((d) => (
+            <div key={d} className="ad-slot-day">
+              <span className="ad-slot-date">{dayLabel(d)}</span>
+              <div className="ad-slot-chips">
+                {slots.filter((s) => s.date === d).map((s) => (
+                  <span key={s.id} className="ad-myslot" data-status={s.request_status ?? "free"}>
+                    {s.start_time}–{s.end_time}
+                    {s.booked_by ? (
+                      <small>{s.booked_by}{s.request_status === "pending" ? " · хүлээгдэж буй" : ""}</small>
+                    ) : (
+                      <button className="icon-btn" onClick={() => onDelete(s.id)} aria-label={`${dayLabel(d)} ${s.start_time} цагийг хасах`}><Trash2 size={13} /></button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

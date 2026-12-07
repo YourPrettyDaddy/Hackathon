@@ -449,6 +449,19 @@ function setup(db: Db) {
       tokenize = "unicode61 remove_diacritics 2"
     );`);
 
+  // Зөвлөгөө: time slots a mentor (teacher) opens for booking; a request may point at one.
+  db.exec(`CREATE TABLE IF NOT EXISTS advice_slots (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    mentor_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date       TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    end_time   TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (mentor_id, date, start_time)
+  );
+  CREATE INDEX IF NOT EXISTS idx_advice_slots_date ON advice_slots(date, start_time);`);
+  addColumn("advice_requests", "slot_id", "INTEGER REFERENCES advice_slots(id) ON DELETE SET NULL");
+
   // Columns added by the Skills / avatar-frame features.
   addColumn("users", "avatar_frame", "TEXT NOT NULL DEFAULT ''");
   addColumn("projects", "roles", "TEXT NOT NULL DEFAULT '[]'");
