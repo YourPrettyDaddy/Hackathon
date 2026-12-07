@@ -6,7 +6,10 @@ import { Bookmark, CalendarDays, Check, GraduationCap, ImagePlus, ListFilter, Me
 import Avatar from "./Avatar";
 import { api, resizeImage, sqlDate, timeAgo, WEEKDAYS, ymd, type PublicUser } from "@/lib/client";
 
-type Comment = { id: number; user_id: number; username: string; avatar: string; content: string; created_at: string };
+type Comment = {
+  id: number; user_id: number; username: string; avatar: string; content: string; created_at: string;
+  reactions: Record<string, number>; myReaction: string | null;
+};
 type Post = {
   id: number; content: string; image: string; created_at: string; mine: boolean; saved: boolean;
   cohort: { id: number; name: string } | null;
@@ -319,6 +322,8 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
   const [confirming, setConfirming] = useState(false);
   const [saved, setSaved] = useState(post.saved);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const [burst, setBurst] = useState(0);
+  const lastTap = useRef(0);
   useEffect(() => {
     setMine(post.myReaction);
     setCounts(post.reactions);
@@ -350,6 +355,26 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
     await api(`/api/feed/${post.id}`, "POST", { reaction: next }).catch(reload);
   }
 
+  /** Double-click / double-tap on the post: ❤️ (only ever adds the heart, like Instagram). */
+  function heart() {
+    setBurst((b) => b + 1);
+    if (mine !== "love") react("love");
+  }
+  function onPostTap(e: React.PointerEvent) {
+    if (e.pointerType === "mouse") return; // mouse uses onDoubleClick
+    if ((e.target as HTMLElement).closest("button, a, input, textarea, select, .comments, .post-foot")) return;
+    const now = Date.now();
+    if (now - lastTap.current < 320) {
+      lastTap.current = 0;
+      heart();
+    } else lastTap.current = now;
+  }
+  function onPostDoubleClick(e: React.MouseEvent) {
+    if ((e.target as HTMLElement).closest("button, a, input, textarea, select, .comments, .post-foot")) return;
+    window.getSelection()?.removeAllRanges();
+    heart();
+  }
+
   async function toggleSave() {
     setSaved(!saved);
     await api(`/api/feed/${post.id}`, "POST", { save: !saved }).catch(() => setSaved(saved));
@@ -376,7 +401,8 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
   const long = post.content.length > 420 || post.content.split("\n").length > 7;
 
   return (
-    <article className="card post" data-mentioned={mentionsMe}>
+    <article className="card post" data-mentioned={mentionsMe} onDoubleClick={onPostDoubleClick} onPointerUp={onPostTap}>
+      {burst > 0 && <span key={burst} className="heart-burst" aria-hidden="true" onAnimationEnd={() => setBurst(0)}>❤️</span>}
       <header className="post-head">
         <Avatar user={post.author} size={44} />
         <div className="post-who">
@@ -454,18 +480,7 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
 
       {showComments && (
         <div className="comments">
-          {post.comments.map((c) => (
-            <div key={c.id} className="comment">
-              <Avatar user={c} size={32} />
-              <div>
-                <div className="comment-bubble">
-                  <strong>{c.username}</strong>
-                  <p>{c.content}</p>
-                </div>
-                <time>{timeAgo(c.created_at)}</time>
-              </div>
-            </div>
-          ))}
+          {post.comments.map((c) => <CommentItem key={c.id} postId={post.id} c={c} reload={reload} />)}
           <form className="comment-form" onSubmit={sendComment}>
             <Avatar user={me} size={32} />
             <label htmlFor={`c-${post.id}`} className="sr-only">Сэтгэгдэл бичих</label>
@@ -475,5 +490,82 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
         </div>
       )}
     </article>
+  );
+}
+
+/** One comment with its own reactions: tap «Таалагдлаа» to like, or open the picker for another reaction. */
+function CommentItem({ postId, c, reload }: { postId: number; c: Comment; reload: () => void }) {
+  const [mine, setMine] = useState(c.myReaction);
+  const [counts, setCounts] = useState(c.reactions ?? {});
+  const [picker, setPicker] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setMine(c.myReaction);
+    setCounts(c.reactions ?? {});
+  }, [c.myReaction, c.reactions]);
+  useEffect(() => {
+    if (!picker) return;
+    const onClick = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setPicker(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPicker(false);
+    window.addEventListener("mousedown", onClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [picker]);
+
+  async function react(type: string | null) {
+    const next = mine === type ? null : type;
+    setPicker(false);
+    setCounts((o) => {
+      const out = { ...o };
+      if (mine) out[mine] = Math.max(0, (out[mine] || 1) - 1);
+      if (next) out[next] = (out[next] || 0) + 1;
+      return out;
+    });
+    setMine(next);
+    await api(`/api/feed/${postId}`, "POST", { commentId: c.id, commentReaction: next }).catch(reload);
+  }
+
+  const used = REACTIONS.filter((r) => counts[r.type] > 0);
+  const total = used.reduce((n, r) => n + counts[r.type], 0);
+  const label = mine ? REACTIONS.find((r) => r.type === mine)?.label ?? "Таалагдлаа" : "Таалагдлаа";
+
+  return (
+    <div className="comment">
+      <Avatar user={c} size={32} />
+      <div className="comment-main">
+        <div className="comment-bubble">
+          <strong>{c.username}</strong>
+          <p>{c.content}</p>
+          {total > 0 && (
+            <span className="comment-tally" title={used.map((r) => `${r.label}: ${counts[r.type]}`).join(", ")}>
+              <span className="emoji" aria-hidden="true">{used.slice(0, 3).map((r) => r.emoji).join("")}</span>
+              {total > 1 && <span>{total}</span>}
+              <span className="sr-only"> реакц</span>
+            </span>
+          )}
+        </div>
+        <div className="comment-actions" ref={ref}>
+          <time>{timeAgo(c.created_at)}</time>
+          <button className="comment-like" data-type={mine ?? undefined} aria-pressed={!!mine} onClick={() => react(mine ?? "like")}>
+            {mine && <span className="emoji" aria-hidden="true">{emojiOf(mine)}</span>} {label}
+          </button>
+          <button className="comment-more" onClick={() => setPicker((p) => !p)} aria-expanded={picker} aria-haspopup="menu" aria-label="Сэтгэгдэлд реакц сонгох">
+            <SmilePlus size={14} />
+          </button>
+          {picker && (
+            <div className="pop react-pop comment-pop" role="menu">
+              {REACTIONS.map((r) => (
+                <button key={r.type} role="menuitemradio" aria-checked={mine === r.type} aria-label={r.label} title={r.label} onClick={() => react(r.type)}>
+                  <span className="emoji" aria-hidden="true">{r.emoji}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -22,6 +22,16 @@ export const GET = route(({ user }) => {
   const comments = db
     .prepare(`SELECT pc.id, pc.post_id, pc.content, pc.created_at, ${PUB.replace(/u\.id/, "u.id AS user_id")} FROM post_comments pc JOIN users u ON u.id = pc.user_id WHERE pc.post_id IN (${ids}) ORDER BY pc.id`)
     .all() as { post_id: number }[];
+  const cIds = (comments as unknown as { id: number }[]).map((c) => c.id).join(",");
+  const creacts = cIds
+    ? (db.prepare(`SELECT comment_id, user_id, type FROM comment_reactions WHERE comment_id IN (${cIds})`).all() as { comment_id: number; user_id: number; type: string }[])
+    : [];
+  const withReactions = (c: { id: number }) => {
+    const rs = creacts.filter((r) => r.comment_id === c.id);
+    const counts: Record<string, number> = {};
+    for (const r of rs) counts[r.type] = (counts[r.type] || 0) + 1;
+    return { ...c, reactions: counts, myReaction: rs.find((r) => r.user_id === user.id)?.type ?? null };
+  };
   const saved = new Set((db.prepare(`SELECT post_id FROM post_saves WHERE user_id = ? AND post_id IN (${ids})`).all(user.id) as { post_id: number }[]).map((r) => r.post_id));
   const mentionIds = [...new Set(posts.flatMap((p) => JSON.parse(p.mentions) as number[]))];
   const names = new Map<number, string>();
@@ -41,7 +51,7 @@ export const GET = route(({ user }) => {
         author: { id: p.author_id, username: p.username, student_code: p.student_code, avatar: p.avatar, role: p.role },
         reactions: counts,
         myReaction: rs.find((r) => r.user_id === user.id)?.type ?? null,
-        comments: comments.filter((c) => c.post_id === p.id),
+        comments: comments.filter((c) => c.post_id === p.id).map((c) => withReactions(c as unknown as { id: number })),
         mine: p.user_id === user.id,
         saved: saved.has(p.id),
       };

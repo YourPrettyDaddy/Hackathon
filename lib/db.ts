@@ -87,6 +87,13 @@ function open() {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS comment_reactions (
+      comment_id INTEGER NOT NULL REFERENCES post_comments(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type       TEXT NOT NULL,
+      PRIMARY KEY (comment_id, user_id)
+    );
+
     CREATE TABLE IF NOT EXISTS post_saves (
       post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

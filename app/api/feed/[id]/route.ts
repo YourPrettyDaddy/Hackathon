@@ -14,7 +14,10 @@ function visiblePost(postId: number, userId: number) {
   return p;
 }
 
-/** React (body.reaction, null to remove), save for later (body.save) or comment (body.comment). */
+/**
+ * React (body.reaction, null to remove), react to a comment (body.commentId + body.commentReaction, null to remove),
+ * save for later (body.save) or comment (body.comment).
+ */
 export const POST = route<{ id: string }>(({ user, params, body }) => {
   const post = visiblePost(id(params.id), user.id);
   if ("reaction" in body) {
@@ -22,6 +25,20 @@ export const POST = route<{ id: string }>(({ user, params, body }) => {
     else {
       if (!TYPES.includes(body.reaction)) bad("Буруу реакц.");
       db.prepare("INSERT INTO post_reactions (post_id, user_id, type) VALUES (?,?,?) ON CONFLICT (post_id, user_id) DO UPDATE SET type = excluded.type").run(post.id, user.id, body.reaction);
+    }
+    return;
+  }
+  if ("commentReaction" in body) {
+    const c = db.prepare("SELECT id, user_id FROM post_comments WHERE id = ? AND post_id = ?").get(id(body.commentId), post.id) as
+      | { id: number; user_id: number }
+      | undefined;
+    if (!c) bad("Сэтгэгдэл олдсонгүй.", 404);
+    if (body.commentReaction === null) db.prepare("DELETE FROM comment_reactions WHERE comment_id = ? AND user_id = ?").run(c.id, user.id);
+    else {
+      if (!TYPES.includes(body.commentReaction)) bad("Буруу реакц.");
+      const had = db.prepare("SELECT 1 FROM comment_reactions WHERE comment_id = ? AND user_id = ?").get(c.id, user.id);
+      db.prepare("INSERT INTO comment_reactions (comment_id, user_id, type) VALUES (?,?,?) ON CONFLICT (comment_id, user_id) DO UPDATE SET type = excluded.type").run(c.id, user.id, body.commentReaction);
+      if (!had && c.user_id !== user.id) notify(c.user_id, `${user.username} таны сэтгэгдэлд реакц үлдээлээ.`, "/feed");
     }
     return;
   }
