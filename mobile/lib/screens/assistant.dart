@@ -8,7 +8,6 @@ import 'package:http/http.dart' as http;
 import '../api.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'common.dart';
 
 class _Msg {
   _Msg(this.role, this.content, {this.pending = false});
@@ -18,7 +17,7 @@ class _Msg {
   String? error;
 }
 
-/// The AI assistant (same /api/chat thread as the web, answers stream in as they are written).
+/// AI туслах — same /api/chat thread as the web; answers stream in as they are written.
 class AssistantScreen extends StatefulWidget {
   const AssistantScreen({super.key});
   @override
@@ -34,11 +33,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   String? _error;
   http.Client? _client;
 
-  static const _suggestions = [
-    'Энэ долоо хоногт ямар шалгалт байгаа вэ?',
-    'Бие даалтын ажлын ЭША форматыг тайлбарла',
-    'Сургалтын чөлөө яаж авах вэ?',
-  ];
+  static const _suggestions = ['Миний шалгалт хэзээ вэ?', 'Өнөөдөр завтай юу?', 'Шалгалтандаа бэлдэх төлөвлөгөө гарга', 'Сургалтын чөлөө яаж авах вэ?'];
 
   @override
   void initState() {
@@ -144,98 +139,145 @@ class _AssistantScreenState extends State<AssistantScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: hubAppBar(context, 'AI туслах', actions: [
-        IconButton(tooltip: 'Шинэ яриа', onPressed: _busy ? null : _newThread, icon: const Icon(Icons.add_comment_outlined)),
-      ]),
-      body: Column(children: [
-        Expanded(
-          child: _loading || _error != null
-              ? Status(loading: _loading, error: _error, onRetry: _load)
-              : _msgs.isEmpty
-                  ? ListView(padding: const EdgeInsets.all(20), children: [
-                      const SizedBox(height: 24),
-                      const Icon(Icons.auto_awesome, size: 40, color: Hub.accent),
-                      const SizedBox(height: 12),
-                      const Text('Сайн уу! Хуваарь, шалгалт, журам, ЭША форматын талаар асуугаарай.', textAlign: TextAlign.center, style: TextStyle(fontSize: 16)),
-                      const SizedBox(height: 20),
-                      for (final s in _suggestions)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: OutlinedButton(
-                            onPressed: () => _send(s),
-                            style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft, padding: const EdgeInsets.all(14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                            child: Text(s, style: const TextStyle(color: Hub.ink)),
-                          ),
-                        ),
-                    ])
-                  : ListView.builder(
-                      controller: _scroll,
-                      padding: const EdgeInsets.all(12),
-                      itemCount: _msgs.length,
-                      itemBuilder: (_, i) => _Bubble(msg: _msgs[i]),
-                    ),
-        ),
-        SafeArea(
-          top: false,
-          child: Container(
-            decoration: const BoxDecoration(color: Hub.surface, border: Border(top: BorderSide(color: Hub.border))),
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _input,
-                  minLines: 1,
-                  maxLines: 5,
-                  maxLength: 4000,
-                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-                  decoration: const InputDecoration(hintText: 'Асуултаа бичнэ үү…'),
-                ),
-              ),
-              const SizedBox(width: 4),
-              IconButton.filled(onPressed: _busy ? null : () => _send(), icon: const Icon(Icons.arrow_upward), tooltip: 'Илгээх'),
-            ]),
+      body: SafeArea(
+        bottom: false,
+        child: Column(children: [
+          ScreenHead(
+            leading: Container(
+              width: 46,
+              height: 46,
+              decoration: const BoxDecoration(color: Hub.navy, shape: BoxShape.circle),
+              child: const Icon(Icons.auto_awesome, color: Colors.white, size: 22),
+            ),
+            title: Text('AI туслах', style: h1(24)),
+            subtitle: 'Хуваарь, журмыг тань мэднэ',
+            actions: [RoundIcon(icon: Icons.add_comment_outlined, tooltip: 'Шинэ яриа', onTap: _busy ? () {} : _newThread)],
           ),
+          Expanded(
+            child: _loading || _error != null
+                ? Status(loading: _loading, error: _error, onRetry: _load)
+                : ListView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                    children: [
+                      if (_msgs.isEmpty)
+                        _bubble(
+                          ai: true,
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            const Text('Сайн уу! Би таны хичээлийн хуваарь, шалгалт, сургуулийн журам, ЭША форматыг мэднэ. Нэгийг нь туршаад үзээрэй:', style: TextStyle(fontSize: 15, height: 1.45)),
+                            const SizedBox(height: 10),
+                            Wrap(spacing: 6, runSpacing: 6, children: [
+                              for (final s in _suggestions)
+                                Material(
+                                  color: Colors.white,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Hub.line, width: 1.5)),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(18),
+                                    onTap: () => _send(s),
+                                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9), child: Text(s, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600))),
+                                  ),
+                                ),
+                            ]),
+                          ]),
+                        ),
+                      for (final m in _msgs) _message(m),
+                    ],
+                  ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 14, 10),
+              child: Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    minLines: 1,
+                    maxLines: 5,
+                    maxLength: 4000,
+                    buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                    decoration: const InputDecoration(hintText: 'Хуваарийнхаа талаар асуу'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  style: IconButton.styleFrom(backgroundColor: Hub.navy, fixedSize: const Size(48, 48)),
+                  onPressed: _busy ? null : () => _send(),
+                  icon: const Icon(Icons.arrow_upward_rounded),
+                  tooltip: 'Илгээх',
+                ),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _bubble({required bool ai, required Widget child, bool me = false}) => Align(
+        alignment: me ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 5),
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * (me ? 0.8 : 0.9)),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(color: me ? Hub.navy : (ai ? Hub.lavS : Hub.soft), borderRadius: BorderRadius.circular(22)),
+          child: child,
         ),
+      );
+
+  Widget _message(_Msg m) {
+    if (m.role == 'user') return _bubble(ai: false, me: true, child: Text(m.content, style: const TextStyle(color: Colors.white, fontSize: 15)));
+    return _bubble(
+      ai: true,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (m.pending)
+          const _Typing()
+        else if (m.content.isNotEmpty)
+          MarkdownBody(
+            data: m.content,
+            selectable: true,
+            styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+              p: const TextStyle(fontSize: 15, height: 1.5, color: Hub.ink),
+              blockquoteDecoration: BoxDecoration(color: Hub.mintS, borderRadius: BorderRadius.circular(10)),
+              code: const TextStyle(backgroundColor: Colors.white, fontSize: 13.5),
+            ),
+          ),
+        if (m.error != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(m.error!, style: const TextStyle(color: Hub.danger))),
       ]),
     );
   }
 }
 
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.msg});
-  final _Msg msg;
+/// Three bouncing dots while the first words arrive.
+class _Typing extends StatefulWidget {
+  const _Typing();
+  @override
+  State<_Typing> createState() => _TypingState();
+}
+
+class _TypingState extends State<_Typing> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final me = msg.role == 'user';
-    return Align(
-      alignment: me ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 5),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * (me ? 0.8 : 0.92)),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: me ? Hub.accent : Hub.surface,
-          border: me ? null : Border.all(color: Hub.border),
-          borderRadius: BorderRadius.circular(16),
+  Widget build(BuildContext context) => SizedBox(
+        height: 20,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+            for (var i = 0; i < 3; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2.5),
+                child: Opacity(
+                  opacity: 0.35 + 0.65 * (((_c.value * 3 - i) % 3) < 1 ? 1 : 0),
+                  child: Container(width: 8, height: 8, decoration: const BoxDecoration(color: Hub.navy, shape: BoxShape.circle)),
+                ),
+              ),
+          ]),
         ),
-        child: me
-            ? Text(msg.content, style: const TextStyle(color: Colors.white))
-            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (msg.pending)
-                  const Padding(padding: EdgeInsets.all(4), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-                else if (msg.content.isNotEmpty)
-                  MarkdownBody(
-                    data: msg.content,
-                    selectable: true,
-                    styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-                      p: const TextStyle(fontSize: 15, height: 1.5, color: Hub.ink),
-                      blockquoteDecoration: BoxDecoration(color: Hub.successSoft, borderRadius: BorderRadius.circular(8)),
-                    ),
-                  ),
-                if (msg.error != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(msg.error!, style: const TextStyle(color: Hub.danger))),
-              ]),
-      ),
-    );
-  }
+      );
 }

@@ -51,7 +51,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   final n = _items[i];
                   final unread = n['read'] == 0;
                   return ListTile(
-                    tileColor: unread ? Hub.accentSoft : Hub.surface,
+                    tileColor: unread ? Hub.lavS : Colors.white,
                     leading: Icon(unread ? Icons.circle : Icons.circle_outlined, size: 12, color: unread ? Hub.accent : Hub.border),
                     title: Text(n['text'] ?? '', style: TextStyle(fontWeight: unread ? FontWeight.w600 : FontWeight.w400, fontSize: 14.5)),
                     subtitle: Text(ago(n['created_at'])),
