@@ -29,8 +29,16 @@ declare global {
   var __hubDb: Db | undefined;
 }
 
-// Resolve drivers at runtime (not bundled), relative to the app.
-const req = createRequire(path.join(process.cwd(), "package.json"));
+// Resolve drivers at runtime, outside the bundler: inside Next's server build Node's own `require` is reached with
+// eval (webpack would otherwise rewrite the call); in plain ESM scripts/tests, createRequire is used instead.
+function runtimeRequire(): NodeRequire {
+  try {
+    const r = eval("require") as NodeRequire;
+    if (typeof r === "function") return r;
+  } catch {}
+  return createRequire(path.join(process.cwd(), "package.json"));
+}
+const req = runtimeRequire();
 
 function openDriver(file: string): Db {
   // HUB_SQLITE_DRIVER=node forces the fallback (used to test node:sqlite on machines that have both).
