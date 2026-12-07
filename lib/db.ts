@@ -12,6 +12,8 @@ declare global {
 function open() {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const db = new Database(DB_PATH);
+  // Several processes can open a fresh DB at once (`next build` workers): wait for the lock instead of failing.
+  db.pragma("busy_timeout = 10000");
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.exec(`
