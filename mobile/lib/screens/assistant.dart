@@ -144,18 +144,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
+        top: false,
         bottom: false,
         child: Column(children: [
           SkyHeader(
             leading: Container(
               width: 48,
               height: 48,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Hub.pink, Hub.lav2, Hub.navy]),
-                boxShadow: SkyCard.shadow,
-              ),
-              child: const Icon(Icons.auto_awesome, color: Colors.white, size: 22),
+              decoration: BoxDecoration(color: Hub.accentSoft, borderRadius: BorderRadius.circular(14)),
+              child: const Icon(Icons.auto_awesome, color: Hub.accent, size: 22),
             ),
             title: 'AI туслах',
             subtitle: 'Хуваарь, журмыг тань мэднэ',
@@ -177,8 +174,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
                             Wrap(spacing: 6, runSpacing: 6, children: [
                               for (final s in _suggestions)
                                 Material(
-                                  color: Hub.lavS,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                                  color: Hub.surface2,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Hub.line)),
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(18),
                                     onTap: () => _send(s),
@@ -192,37 +189,45 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     ],
                   ),
           ),
-          // Input pill floats above the tab bar (or the keyboard).
-          Padding(
-            padding: EdgeInsets.fromLTRB(16, 6, 16, keyboard ? 10 : 108),
-            child: DecoratedBox(
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: SkyCard.shadow),
-              child: Frosted(
-                radius: 28,
-                opacity: 0.9,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-                  child: Row(children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _input,
-                        minLines: 1,
-                        maxLines: 5,
-                        maxLength: 4000,
-                        buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-                        decoration: const InputDecoration(hintText: 'Хуваарийнхаа талаар асуу', fillColor: Colors.transparent, focusedBorder: InputBorder.none),
+          // Web input: white box with the indigo outline, round soft send button, and the disclaimer.
+          Container(
+            color: Hub.bg,
+            padding: EdgeInsets.fromLTRB(12, 6, 12, keyboard ? 8 : 10),
+            child: Column(children: [
+              Container(
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Hub.accent, width: 1.5)),
+                padding: const EdgeInsets.fromLTRB(4, 4, 6, 4),
+                child: Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _input,
+                      minLines: 1,
+                      maxLines: 5,
+                      maxLength: 4000,
+                      buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                      decoration: const InputDecoration(
+                        hintText: 'Асуух эсвэл хуваариа бичээд оруулах…',
+                        fillColor: Colors.transparent,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                       ),
                     ),
-                    IconButton.filled(
-                      style: IconButton.styleFrom(backgroundColor: Hub.navy, fixedSize: const Size(46, 46)),
-                      onPressed: _busy ? null : () => _send(),
-                      icon: const Icon(Icons.arrow_upward_rounded),
-                      tooltip: 'Илгээх',
-                    ),
-                  ]),
-                ),
+                  ),
+                  IconButton.filled(
+                    style: IconButton.styleFrom(backgroundColor: Hub.accent, disabledBackgroundColor: const Color(0xFFB9B4F0), fixedSize: const Size(40, 40)),
+                    onPressed: _busy ? null : () => _send(),
+                    icon: const Icon(Icons.arrow_upward_rounded, size: 20),
+                    tooltip: 'Илгээх',
+                  ),
+                ]),
               ),
-            ),
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text('AI алдаа гаргаж болно. Чухал шийдвэрийн өмнө «Журам» эсвэл сургалтын албанаас шалгаарай.',
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: Hub.mute)),
+              ),
+            ]),
           ),
         ]),
       ),
@@ -236,14 +241,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
           constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * (me ? 0.8 : 0.9)),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: me ? Hub.navy : Colors.white,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(22),
-              topRight: const Radius.circular(22),
-              bottomLeft: Radius.circular(me ? 22 : 6),
-              bottomRight: Radius.circular(me ? 6 : 22),
-            ),
-            boxShadow: SkyCard.shadow,
+            color: me ? Hub.accent : Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: me ? null : Border.all(color: Hub.line),
           ),
           child: child,
         ),

@@ -13,7 +13,10 @@ import '../widgets.dart';
 /// My documents. Editing stays on the web; here a document is downloaded as the same .docx the
 /// web's «Word татах» makes (built on the server), then opened or shared.
 class DocumentsScreen extends StatefulWidget {
-  const DocumentsScreen({super.key});
+  const DocumentsScreen({super.key, this.embedded = false});
+
+  /// True when shown as a bottom tab (no back bar; page title instead).
+  final bool embedded;
   @override
   State<DocumentsScreen> createState() => _DocumentsScreenState();
 }
@@ -48,7 +51,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   /// Download the .docx into the app's documents folder; returns the file.
   Future<File> _download(Map<String, dynamic> d) async {
-    final res = await Api.I.raw('/api/docs/export', {'id': '${d['id']}'});
+    final res = await Api.I.raw('/api/docs/download', {'id': '${d['id']}'});
     final dir = await getApplicationDocumentsDirectory();
     final safe = '${d['title'] ?? 'barimt'}'.replaceAll(RegExp(r'[\\/:*?"<>|]+'), ' ').trim();
     final f = File('${dir.path}/${safe.isEmpty ? 'barimt' : safe}.docx');
@@ -112,10 +115,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Widget build(BuildContext context) {
     return SkyScaffold(
       sheet: true,
-      appBar: skyAppBar(context, 'Баримт бичиг'),
+      appBar: widget.embedded ? null : skyAppBar(context, 'Баримт бичиг'),
       body: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
+        child: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 24), children: [
+          if (widget.embedded) const SkyHeader(title: 'Баримт бичиг', subtitle: 'Өргөдөл, ЭША тайлангаа Word-оор татна'),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(color: Hub.lavS, borderRadius: BorderRadius.circular(22)),

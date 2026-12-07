@@ -169,7 +169,8 @@ class E2E {
   Future<Uint8List> openChatKey(String encKey, String? Function(int userId) pubOf) {
     final f = _chatCache.putIfAbsent(encKey, () async {
       final w = jsonDecode(encKey) as Map<String, dynamic>;
-      final pub = pubOf((w['by'] as num).toInt());
+      // `pub` is set when the wrapper later reset their password (web lib/e2e.ts does the same).
+      final pub = (w['pub'] as String?) ?? pubOf((w['by'] as num).toInt());
       if (pub == null) throw ApiException('Түлхүүр олдсонгүй.');
       return _gcm(false, await _pairKey(pub), unb64(w['iv']), unb64(w['ct']));
     });

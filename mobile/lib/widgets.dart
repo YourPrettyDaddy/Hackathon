@@ -70,8 +70,8 @@ class Avatar extends StatelessWidget {
       child: bytes != null
           ? null
           : icon != null
-              ? Icon(icon, color: Colors.white, size: size * 0.42)
-              : Text(initials(name), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.32)),
+              ? Icon(icon, color: Hub.accent, size: size * 0.42)
+              : Text(name.trim().isEmpty ? "?" : name.trim().characters.first.toUpperCase(), style: TextStyle(color: Hub.accent, fontWeight: FontWeight.w600, fontSize: size * 0.4)),
     );
   }
 }

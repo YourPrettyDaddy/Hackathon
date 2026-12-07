@@ -4,7 +4,7 @@ import '../api.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../sky.dart';
-import '../widgets.dart';
+import '../ui.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -52,29 +52,24 @@ class _LoginScreenState extends State<LoginScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  // Web .welcome: indigo brand mark + name.
                   Center(
-                    child: StoryRing(
-                      size: 96,
-                      child: Container(
-                        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Hub.pink, Hub.lav2, Hub.navy])),
-                        alignment: Alignment.center,
-                        child: const Icon(Icons.school_rounded, color: Colors.white, size: 36),
-                      ),
+                    child: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(color: Hub.accent, borderRadius: BorderRadius.circular(18)),
+                      alignment: Alignment.center,
+                      child: const Text('U', style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700)),
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  Center(
-                    child: Text.rich(TextSpan(children: [
-                      TextSpan(text: 'UFE', style: h1(40).copyWith(fontWeight: FontWeight.w900, letterSpacing: -1.8, color: sky.on)),
-                      TextSpan(text: 'Hub', style: h1(40).copyWith(fontWeight: FontWeight.w900, letterSpacing: -1.8, color: sky.dark ? Hub.sun : Hub.navy)),
-                    ])),
-                  ),
+                  const SizedBox(height: 16),
+                  Center(child: Text('UFE Hub', style: h1(28))),
                   const SizedBox(height: 6),
                   Text('Мэдээ, хуваарь, чат, AI туслах — нэг дор.', textAlign: TextAlign.center, style: TextStyle(color: sky.onSoft, fontSize: 15, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 28),
                   SkyCard(
-                    radius: 28,
-                    padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+                    radius: 18,
+                    padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Text('Нэвтрэх', style: h2(22)),
                       const SizedBox(height: 14),
@@ -113,10 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                       const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: _busy ? null : _submit,
-                        child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Нэвтрэх'),
-                      ),
+                      PrimaryButton(label: 'Нэвтрэх', loading: _busy, onPressed: _submit),
                       if (_showServer) ...[
                         const SizedBox(height: 12),
                         TextField(

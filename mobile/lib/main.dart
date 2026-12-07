@@ -2,17 +2,21 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'api.dart';
 import 'screens/assistant.dart';
 import 'screens/calendar.dart';
+import 'screens/documents.dart';
 import 'screens/feed.dart';
 import 'screens/login.dart';
 import 'screens/messages.dart';
+import 'screens/notifications.dart';
 import 'screens/profile.dart';
+import 'screens/search.dart';
 import 'session.dart';
-import 'sky.dart';
 import 'theme.dart';
+import 'ui.dart';
 import 'widgets.dart';
 
 Future<void> main() async {
@@ -43,8 +47,8 @@ class UfeHubApp extends StatelessWidget {
   }
 }
 
-/// Instagram-style tab bar: Home, Calendar, AI, Messages, and the profile avatar.
-/// The heavy desk tools (document editor, Excel import, teacher panel) stay on the web.
+/// The web's layout on a phone: the same top bar (logo, search, bell, avatar) and its main menu
+/// items as bottom tabs. The editor, Excel import and teacher tools stay on the web.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -53,7 +57,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = const int.fromEnvironment('TAB'); // screenshot builds pick the start tab
-  bool _dot = false;
+  int _unread = 0, _unreadChats = 0, _requests = 0;
   Timer? _poll;
 
   @override
@@ -69,74 +73,154 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  /// Red dot on Messages: unread chat messages or incoming friend requests.
   Future<void> _check() async {
     try {
       final n = await Api.I.get('/api/notifications');
       final f = await Api.I.get('/api/friends');
-      final dot = (n['unreadChats'] as num) > 0 || (f['incoming'] as List).isNotEmpty;
-      if (mounted && dot != _dot) setState(() => _dot = dot);
+      if (mounted) {
+        setState(() {
+          _unread = (n['unread'] as num).toInt();
+          _unreadChats = (n['unreadChats'] as num).toInt();
+          _requests = (f['incoming'] as List).length;
+        });
+      }
     } catch (_) {}
   }
 
   void _go(int i) {
+    if (i != _tab) Haptic.tap();
     setState(() => _tab = i);
     _check();
   }
 
+  Future<void> _push(Widget w) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
+    _check();
+  }
+
+  static final _tabs = [
+    (LucideIcons.house, LucideIcons.house, 'Нүүр'),
+    (LucideIcons.calendarDays, LucideIcons.calendarDays, 'Календарь'),
+    (LucideIcons.messageCircle, LucideIcons.messageCircle, 'Чат'),
+    (LucideIcons.sparkles, LucideIcons.sparkles, 'AI туслах'),
+    (LucideIcons.fileText, LucideIcons.fileText, 'Баримт'),
+  ];
+
+  void _profile() => _push(ProfileScreen(onGoTab: (i) {
+        Navigator.of(context).popUntil((r) => r.isFirst);
+        _go(i);
+      }));
+
   @override
   Widget build(BuildContext context) {
     final u = Session.I.user ?? const {};
-    return SkyScaffold(
-      extendBody: true,
-      body: IndexedStack(index: _tab, children: [
-        FeedScreen(onOpenMessages: () => _go(3), onOpenCalendar: () => _go(1)),
-        const CalendarScreen(),
-        const AssistantScreen(),
-        const MessagesScreen(),
-        ProfileScreen(onGoTab: _go),
-      ]),
-      // Floating frosted tab bar (the top ply over the sky).
-      bottomNavigationBar: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.only(bottom: 8),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-          child: DecoratedBox(
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(30), boxShadow: SkyCard.shadow),
-            child: Frosted(
-              radius: 30,
-              opacity: 0.82,
-              child: SizedBox(
-                height: 62,
-                child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                  _TabIcon(on: _tab == 0, icon: Icons.home_outlined, onIcon: Icons.home_rounded, label: 'Нүүр', onTap: () => _go(0)),
-                  _TabIcon(on: _tab == 1, icon: Icons.calendar_month_outlined, onIcon: Icons.calendar_month_rounded, label: 'Календарь', onTap: () => _go(1)),
-                  _TabIcon(on: _tab == 2, icon: Icons.auto_awesome_outlined, onIcon: Icons.auto_awesome, label: 'AI туслах', onTap: () => _go(2)),
-                  _TabIcon(on: _tab == 3, icon: Icons.chat_bubble_outline_rounded, onIcon: Icons.chat_bubble_rounded, label: 'Мессеж', dot: _dot, onTap: () => _go(3)),
-                  Semantics(
-                    label: 'Профайл',
-                    button: true,
-                    selected: _tab == 4,
-                    child: InkResponse(
-                      onTap: () => _go(4),
-                      radius: 28,
-                      child: SizedBox(
-                        width: 56,
-                        height: 48,
-                        child: Center(
-                          child: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _tab == 4 ? Hub.navy : Colors.transparent, width: 2)),
-                            child: Avatar(name: u['username'] ?? '', image: u['avatar'], size: 30),
-                          ),
-                        ),
+    return Scaffold(
+      backgroundColor: Hub.bg,
+      body: Column(children: [
+        // Top bar (web .tb): brand mark, search pill, bell, avatar. Home has its own indigo header.
+        if (_tab != 0) Container(
+          color: Colors.white,
+          child: SafeArea(
+            bottom: false,
+            child: Container(
+              height: 56,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Hub.line))),
+              child: Row(children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(color: Hub.accent, borderRadius: BorderRadius.circular(10)),
+                  alignment: Alignment.center,
+                  child: const Text('U', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 17)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Material(
+                    color: Hub.surface2,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _push(const SearchScreen()),
+                      child: const SizedBox(
+                        height: 38,
+                        child: Row(children: [
+                          SizedBox(width: 12),
+                          Icon(Icons.search, size: 19, color: Hub.mute),
+                          SizedBox(width: 8),
+                          Expanded(child: Text('Хүн, оюутны код, журам хайх', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Hub.mute, fontSize: 14))),
+                        ]),
                       ),
                     ),
                   ),
-                ]),
-              ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Мэдэгдэл',
+                  onPressed: () => _push(const NotificationsScreen()),
+                  icon: Badge(isLabelVisible: _unread > 0, smallSize: 8, backgroundColor: Hub.danger, child: const Icon(Icons.notifications_none_rounded, color: Hub.ink2)),
+                ),
+                Semantics(
+                  label: 'Профайл',
+                  button: true,
+                  child: InkResponse(
+                    onTap: _profile,
+                    radius: 22,
+                    child: Avatar(name: u['username'] ?? '', image: u['avatar'], size: 34),
+                  ),
+                ),
+              ]),
             ),
+          ),
+        ),
+        Expanded(
+          child: IndexedStack(index: _tab, children: [
+            FeedScreen(
+              onOpenMessages: () => _go(2),
+              onOpenCalendar: () => _go(1),
+              onOpenAi: () => _go(3),
+              onGoTab: _go,
+              onSearch: () => _push(const SearchScreen()),
+              onBell: () async {
+                await showIsland(context, builder: (c) => NotificationsIsland(onAll: () {
+                  Navigator.of(c).pop();
+                  _push(const NotificationsScreen());
+                }));
+                _check();
+              },
+              onProfile: _profile,
+              onFriends: () => _push(const FriendsScreen()),
+              onNews: () => _push(const NewsListScreen()),
+              unread: _unread,
+              unreadChats: _unreadChats,
+              requests: _requests,
+            ),
+            const CalendarScreen(),
+            const MessagesScreen(),
+            const AssistantScreen(),
+            const DocumentsScreen(embedded: true),
+          ]),
+        ),
+      ]),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Hub.line))),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 62,
+            child: Row(children: [
+              for (var i = 0; i < _tabs.length; i++)
+                Expanded(
+                  child: _NavItem(
+                    icon: _tabs[i].$1,
+                    activeIcon: _tabs[i].$2,
+                    label: _tabs[i].$3,
+                    on: _tab == i,
+                    badge: i == 2 ? _unreadChats : 0,
+                    onTap: () => _go(i),
+                  ),
+                ),
+            ]),
           ),
         ),
       ),
@@ -144,38 +228,43 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _TabIcon extends StatelessWidget {
-  const _TabIcon({required this.on, required this.icon, required this.onIcon, required this.label, required this.onTap, this.dot = false});
-  final bool on, dot;
-  final IconData icon, onIcon;
+/// Bottom tab in the web menu's style: the active item gets the soft indigo pill.
+class _NavItem extends StatelessWidget {
+  const _NavItem({required this.icon, required this.activeIcon, required this.label, required this.on, required this.onTap, this.badge = 0});
+  final IconData icon, activeIcon;
   final String label;
+  final bool on;
+  final int badge;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final c = on ? Hub.accent : Hub.mute;
     return Semantics(
-      label: label,
-      button: true,
       selected: on,
+      button: true,
+      label: label,
       child: InkResponse(
         onTap: onTap,
-        radius: 28,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          width: 56,
-          height: 44,
-          decoration: BoxDecoration(color: on ? Hub.lavS : Colors.transparent, borderRadius: BorderRadius.circular(22)),
-          child: Stack(alignment: Alignment.center, children: [
-            Icon(on ? onIcon : icon, size: 26, color: on ? Hub.navy : Hub.ink2),
-            if (dot)
-              Positioned(
-                top: 7,
-                right: 12,
-                child: Container(width: 9, height: 9, decoration: BoxDecoration(color: Hub.red, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5))),
+        radius: 32,
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 54,
+            height: 30,
+            decoration: BoxDecoration(color: on ? Hub.accentSoft : Colors.transparent, borderRadius: BorderRadius.circular(15)),
+            child: Center(
+              child: Badge(
+                isLabelVisible: badge > 0,
+                label: Text('$badge'),
+                backgroundColor: Hub.accent,
+                child: Icon(on ? activeIcon : icon, size: 23, color: c),
               ),
-          ]),
-        ),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, fontWeight: on ? FontWeight.w600 : FontWeight.w500, color: c)),
+        ]),
       ),
     );
   }

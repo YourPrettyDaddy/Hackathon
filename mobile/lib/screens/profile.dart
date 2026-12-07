@@ -54,13 +54,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final u = Session.I.user ?? const {};
         final unlocked = E2E.I.hasIdentity(Session.I.userId);
         final sky = SkyClock.I.value;
-        return Scaffold(
-          backgroundColor: Colors.transparent,
+        return SkyScaffold(
+          appBar: skyAppBar(context, 'Профайл'),
           body: SafeArea(
             bottom: false,
             child: RefreshIndicator(
               onRefresh: _load,
-              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 110), children: [
+              child: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 32), children: [
                 const SizedBox(height: 18),
                 // Identity straight on the sky.
                 Center(

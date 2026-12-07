@@ -1,55 +1,66 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// UniHub look (team prototype app.html): white ground, Inter 400–800, navy + periwinkle,
-/// chartreuse "sun", bubblegum pink and mint, soft grey pills.
+/// The live web's look (app/theme.css): cool grey page, flat white cards with a hairline
+/// border, the team's indigo, and soft category tints. Inter throughout.
 class Hub {
-  static const ink = Color(0xFF111111);
-  static const ink2 = Color(0xFF4A4A55);
-  static const mute = Color(0xFF737380);
-  static const line = Color(0xFFE6E6EC);
-  static const soft = Color(0xFFF2F2F4);
-  static const dark = Color(0xFF121212);
-  static const lav = Color(0xFFA9B6F7), lav2 = Color(0xFF7F90F0), lavS = Color(0xFFE8ECFE), lavD = Color(0xFF2E3FB8);
-  static const pink = Color(0xFFF3A6E6), pinkS = Color(0xFFFCE4F7), pinkD = Color(0xFFC02FA6);
-  static const mint = Color(0xFFBDEFDF), mintS = Color(0xFFE3F8F1), mintD = Color(0xFF1F7A5E);
-  static const sun = Color(0xFFD9F26B), sunS = Color(0xFFF3FBD0), sunD = Color(0xFF2B3300);
-  static const lime = Color(0xFFC8F06B), limeS = Color(0xFFF0FAD6), limeD = Color(0xFF3F5A00);
-  static const navy = Color(0xFF2236A6), navy2 = Color(0xFF3346C2);
+  // Web tokens.
+  static const bg = Color(0xFFF5F6FA);
+  static const surface = Colors.white;
+  static const surface2 = Color(0xFFF6F6FB);
+  static const ink = Color(0xFF20253B);
+  static const ink2 = Color(0xFF4B5368);
+  static const mute = Color(0xFF697085);
+  static const line = Color(0xFFE8EAF1);
+  static const lineStrong = Color(0xFFD6D8E2);
+  static const accent = Color(0xFF5146CF);
+  static const accentHover = Color(0xFF3930AC);
+  static const accentSoft = Color(0xFFEEECFF);
+  static const night = Color(0xFF24234B); // the hero card
+  static const danger = Color(0xFFD13A40), dangerSoft = Color(0xFFFDECEC);
+  static const success = Color(0xFF18834A), successSoft = Color(0xFFE4F6EC);
+  static const green = Color(0xFF1F7A63), mint2 = Color(0xFFE5F5EE);
+  static const amber = Color(0xFF96591B), peach = Color(0xFFFFF0DD);
+  static const blue = Color(0xFF3C66B8), sky = Color(0xFFEAF1FF);
+  static const roseInk = Color(0xFFA94455), rose = Color(0xFFFBEAF0);
   static const red = Color(0xFFFF3040);
-  static const danger = Color(0xFFC62828);
 
-  // Kept for screens that still reference the old names.
-  static const accent = navy;
+  // Names the screens use, mapped onto the web palette.
+  static const soft = surface2;
+  static const dark = night;
+  static const navy = accent;
+  static const navy2 = accentHover;
+  static const lav = Color(0xFFDCD8FB), lav2 = Color(0xFF8F8AF0), lavS = accentSoft, lavD = accentHover;
+  static const pink = Color(0xFFF6D3E0), pinkS = rose, pinkD = roseInk;
+  static const mint = Color(0xFFCDEEDF), mintS = mint2, mintD = green;
+  static const sun = peach, sunS = Color(0xFFFFF7EC), sunD = amber;
+  static const lime = Color(0xFFD6F0E1), limeS = successSoft, limeD = success;
   static const muted = mute;
   static const border = line;
-  static const surface = Colors.white;
 
-  /// Avatar gradients a0–a4, picked by a hash of the name (same rule as the prototype).
+  /// Avatar fills: the web shows initials on the accent tint; photos when set.
   static const avatarGradients = [
-    [Color(0xFF7F90F0), Color(0xFF2236A6)],
-    [Color(0xFFF3A6E6), Color(0xFFC02FA6)],
-    [Color(0xFFA9E8D5), Color(0xFF2E9B7B)],
-    [Color(0xFFD9F26B), Color(0xFF8DB52A)],
-    [Color(0xFFF6C26B), Color(0xFFE08A1E)],
+    [Color(0xFFEEECFF), Color(0xFFE3E0FF)],
   ];
-  static List<Color> gradientFor(String name) => avatarGradients[name.runes.fold<int>(0, (a, c) => a + c) % 5];
+  static List<Color> gradientFor(String name) => avatarGradients.first;
 
+  /// Story ring (hub.css .story-ring[data-state="new"]).
   static const storyRing = SweepGradient(
-    startAngle: 3.5,
-    colors: [sun, pink, lav2, navy, sun],
+    startAngle: 3.66,
+    colors: [Color(0xFF6D5DFC), Color(0xFFE0458F), Color(0xFFF7A541), Color(0xFF6D5DFC)],
   );
 
   static ThemeData theme() {
     final base = ThemeData(useMaterial3: true, brightness: Brightness.light);
     final text = GoogleFonts.interTextTheme(base.textTheme).apply(bodyColor: ink, displayColor: ink);
-    final pillBorder = OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none);
+    final r = BorderRadius.circular(12);
+    final outline = OutlineInputBorder(borderRadius: r, borderSide: const BorderSide(color: line));
     return base.copyWith(
-      colorScheme: ColorScheme.fromSeed(seedColor: navy, primary: navy, surface: Colors.white, error: danger),
-      scaffoldBackgroundColor: Colors.white,
+      colorScheme: ColorScheme.fromSeed(seedColor: accent, primary: accent, surface: Colors.white, error: danger),
+      scaffoldBackgroundColor: bg,
       textTheme: text.copyWith(
-        bodyMedium: text.bodyMedium?.copyWith(fontSize: 15, height: 1.45),
-        bodySmall: text.bodySmall?.copyWith(fontSize: 13, color: mute),
+        bodyMedium: text.bodyMedium?.copyWith(fontSize: 14.5, height: 1.5),
+        bodySmall: text.bodySmall?.copyWith(fontSize: 12.5, color: mute),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.white,
@@ -57,48 +68,49 @@ class Hub {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.inter(color: ink, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.6),
+        shape: const Border(bottom: BorderSide(color: line)),
+        titleTextStyle: GoogleFonts.inter(color: ink, fontSize: 18, fontWeight: FontWeight.w600),
       ),
       dividerTheme: const DividerThemeData(color: line, space: 1, thickness: 1),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: soft,
+        fillColor: surface2,
         hintStyle: const TextStyle(color: mute),
-        border: pillBorder,
-        enabledBorder: pillBorder,
-        focusedBorder: pillBorder.copyWith(borderSide: const BorderSide(color: lav2, width: 1.5)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        border: outline.copyWith(borderSide: BorderSide.none),
+        enabledBorder: outline.copyWith(borderSide: BorderSide.none),
+        focusedBorder: outline.copyWith(borderSide: const BorderSide(color: accent, width: 1.5)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: navy,
+          backgroundColor: accent,
           foregroundColor: Colors.white,
-          minimumSize: const Size(0, 50),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-          textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700),
+          minimumSize: const Size(0, 46),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+          textStyle: GoogleFonts.inter(fontSize: 14.5, fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: ink,
-          side: const BorderSide(color: line, width: 1.5),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          textStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
+          side: const BorderSide(color: line),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+          textStyle: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w600),
         ),
       ),
-      textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: navy, textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600))),
+      textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: accent, textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600))),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: Colors.white,
         showDragHandle: true,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       ),
-      snackBarTheme: SnackBarThemeData(backgroundColor: dark, behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(color: navy),
-      checkboxTheme: CheckboxThemeData(fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? navy : null)),
+      snackBarTheme: SnackBarThemeData(backgroundColor: night, behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(color: accent),
+      checkboxTheme: CheckboxThemeData(fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? accent : null)),
     );
   }
 }
 
-/// Big black screen titles ("Profile", "December 2026"), like the prototype's h1.
-TextStyle h1([double size = 26]) => GoogleFonts.inter(fontSize: size, fontWeight: FontWeight.w800, letterSpacing: -0.8, color: Hub.ink);
-TextStyle h2([double size = 18]) => GoogleFonts.inter(fontSize: size, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: Hub.ink);
+/// Page title (web .page-head h1 on mobile) and section titles.
+TextStyle h1([double size = 24]) => GoogleFonts.inter(fontSize: size, fontWeight: FontWeight.w700, letterSpacing: -0.4, color: Hub.ink);
+TextStyle h2([double size = 17]) => GoogleFonts.inter(fontSize: size, fontWeight: FontWeight.w700, letterSpacing: -0.2, color: Hub.ink);
