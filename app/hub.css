@@ -194,6 +194,7 @@ img.avatar { display: block; }
 .cal-ev { font-size: 11.5px; line-height: 1.3; padding: 2px 5px; border-radius: 4px; background: var(--success-soft); color: var(--success); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .cal-ev[data-kind="exam"] { background: var(--danger-soft); color: var(--danger); }
 .cal-ev[data-kind="deadline"] { background: #fdf3dc; color: #7a4f00; }
+.cal-ev[data-kind="class"] { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
 .cal-more { font-size: 11px; color: var(--muted); }
 .cal-classdot { position: absolute; bottom: 7px; left: 15px; width: 6px; height: 6px; border-radius: 50%; background: #b3bfe3; }
 .cal-none { margin: 4px 0 12px; color: var(--muted); font-size: 14px; }

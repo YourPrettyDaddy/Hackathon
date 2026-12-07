@@ -11,7 +11,7 @@ type Status =
       connected: true; studentCode: string; name: string; profession: string; semesters: Semester[];
       lastSync: string | null; lastSemester: number | null; imported: number;
     };
-type SyncResult = Status & { semesterName: string; added: number };
+type SyncResult = Status & { semesterName: string; added: number; replaced: number };
 
 /** Connect the student's infosys.ufe.edu.mn account and import a semester's timetable into the calendar. */
 export default function InfosysPanel({ onImported }: { onImported: () => void }) {
@@ -37,7 +37,7 @@ export default function InfosysPanel({ onImported }: { onImported: () => void })
       setSemester(String(r.connected ? r.lastSemester ?? "" : ""));
       setMsg(
         r.added
-          ? { ok: true, text: `${r.semesterName}: ${r.added} цаг хичээл календарьт орлоо.` }
+          ? { ok: true, text: `${r.semesterName}: ${r.added} цаг хичээл календарьт орлоо.${r.replaced ? ` Давхацсан ${r.replaced} гар хичээлийг хаслаа.` : ""}` }
           : { ok: false, text: `${r.semesterName || "Энэ улирал"}-д хичээл алга байна. Өөр улирал сонгоно уу.` }
       );
       onImported();

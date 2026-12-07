@@ -83,8 +83,17 @@ export const POST = route(async ({ user, body }) => {
       }
 
       const rows = slotsToClasses(sched);
+      let replaced = 0;
       db.transaction(() => {
         db.prepare("DELETE FROM classes WHERE user_id = ? AND source = 'infosys'").run(user.id);
+        if (rows.length) {
+          // infosys is the official timetable: drop hand-added classes for the same course,
+          // or that overlap an imported slot, so the week doesn't show the same lesson twice.
+          const byCode = db.prepare("DELETE FROM classes WHERE user_id = ? AND source = 'manual' AND code <> '' AND UPPER(code) = ?");
+          const byTime = db.prepare("DELETE FROM classes WHERE user_id = ? AND source = 'manual' AND weekday = ? AND start_time < ? AND end_time > ?");
+          for (const code of new Set(rows.map((r) => r.code.toUpperCase()))) replaced += byCode.run(user.id, code).changes;
+          for (const r of rows) replaced += byTime.run(user.id, r.weekday, r.end, r.start).changes;
+        }
         for (const r of rows) addClass(user.id, r, "infosys");
         db.prepare(
           `UPDATE infosys_links SET enc_cookie = ?, student_code = ?, student_name = ?, profession = ?,
@@ -96,6 +105,7 @@ export const POST = route(async ({ user, body }) => {
         semesterId: picked,
         semesterName: semesters.find((s) => s.id === picked)?.semesterName ?? "",
         added: rows.length,
+        replaced,
         lessons: (sched.myCurrentLessons ?? []).map((l) => ({ code: l.lessonCode, name: l.lessonName, credit: l.credit ?? null })),
       };
     });

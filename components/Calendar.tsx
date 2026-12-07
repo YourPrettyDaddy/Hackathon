@@ -170,15 +170,18 @@ export default function Calendar() {
               {days.map((d) => {
                 const key = ymd(d);
                 const evs = eventsByDate.get(key) ?? [];
-                const hasClass = classes.some((c) => c.weekday === weekdayOf(d));
+                const cls = classes.filter((c) => c.weekday === weekdayOf(d));
+                const chips = [
+                  ...evs.map((e) => ({ id: `e${e.id}`, kind: e.kind, label: e.title })),
+                  ...cls.map((c) => ({ id: `c${c.id}`, kind: "class", label: `${c.start_time} ${c.code || c.title}` })),
+                ];
                 return (
                   <button key={key} role="gridcell" className="cal-day" onClick={() => setSelected(key)}
                     data-out={d.getMonth() !== cursor.getMonth()} data-today={key === ymd(today)} aria-selected={key === selected}
-                    aria-label={`${d.getMonth() + 1}-р сарын ${d.getDate()}${evs.length ? `, ${evs.length} үйл явдал` : ""}`}>
+                    aria-label={`${d.getMonth() + 1}-р сарын ${d.getDate()}${evs.length ? `, ${evs.length} үйл явдал` : ""}${cls.length ? `, ${cls.length} хичээл` : ""}`}>
                     <span className="cal-num">{d.getDate()}</span>
-                    {evs.slice(0, 2).map((e) => <span key={e.id} className="cal-ev" data-kind={e.kind}>{e.title}</span>)}
-                    {evs.length > 2 && <span className="cal-more">+{evs.length - 2}</span>}
-                    {hasClass && evs.length === 0 && <span className="cal-classdot" aria-hidden="true" />}
+                    {chips.slice(0, 3).map((c) => <span key={c.id} className="cal-ev" data-kind={c.kind}>{c.label}</span>)}
+                    {chips.length > 3 && <span className="cal-more">+{chips.length - 3}</span>}
                   </button>
                 );
               })}
