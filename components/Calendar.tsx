@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarPlus, ChevronLeft, ChevronRight, Download, FileSpreadsheet, MapPin, Plus, SearchCheck, Trash2 } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, Download, Ellipsis, FileSpreadsheet, Link2, MapPin, Plus, SearchCheck, Trash2 } from "lucide-react";
 import { api, WEEKDAYS, ymd } from "@/lib/client";
+import InfosysPanel from "./InfosysPanel";
+import { classOnDate } from "@/lib/infosys-map";
 import { exportCalendar, parseScheduleWorkbook } from "@/lib/schedule-xlsx";
 
-type ClassRow = { id: number; title: string; code: string; kind: string; weekday: number; start_time: string; end_time: string; room: string; teacher: string };
+type ClassRow = { id: number; title: string; code: string; kind: string; weekday: number; start_time: string; end_time: string; room: string; teacher: string; valid_from?: string | null; valid_to?: string | null };
 type EventRow = { id: number; exam_id: number | null; title: string; kind: string; date: string; start_time: string; end_time: string; location: string; note: string };
 
 const KIND: Record<string, string> = { lecture: "Лекц", seminar: "Семинар", lab: "Лаб", exam: "Шалгалт", deadline: "Хугацаа", event: "Үйл явдал" };
@@ -22,6 +24,20 @@ export default function Calendar() {
   const [form, setForm] = useState<"" | "event" | "class">("");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState("");
+  const [showInfosys, setShowInfosys] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onClick = (e: MouseEvent) => !moreRef.current?.contains(e.target as Node) && setMoreOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMoreOpen(false);
+    window.addEventListener("mousedown", onClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [moreOpen]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => {
@@ -50,8 +66,17 @@ export default function Calendar() {
     return map;
   }, [events]);
 
+  // Phones hide grid weeks that lie entirely in the next month.
+  const trailing = (idx: number) => {
+    const week = Math.floor(idx / 7);
+    return days.slice(week * 7, week * 7 + 7).every((x) => x > cursor && x.getMonth() !== cursor.getMonth());
+  };
+  /** Course code for an exam event: from its title ("MAT115 явцын…") or the matching class title. */
+  const codeOf = (e: EventRow) =>
+    e.title.match(/\b[A-Z]{2,5}\d{3}[A-Z]?\b/)?.[0] ?? classes.find((c) => c.code && e.title.startsWith(c.title))?.code ?? "";
+
   const selDate = new Date(selected + "T00:00:00");
-  const dayClasses = classes.filter((c) => c.weekday === weekdayOf(selDate));
+  const dayClasses = classes.filter((c) => c.weekday === weekdayOf(selDate) && classOnDate(c, selected));
   const dayEvents = eventsByDate.get(selected) ?? [];
 
   async function remove(type: "class" | "event", id: number) {
@@ -69,6 +94,7 @@ export default function Calendar() {
       const rows = await parseScheduleWorkbook(file);
       if (!rows.length) throw new Error("Файлаас шалгалтын мөр олдсонгүй. Хичээлийн код, огноо бүхий хүснэгт мөн эсэхийг шалгана уу.");
       const { imported } = await api("/api/calendar", "POST", { schedule: rows });
+      load(); // the infosys term may now end before the first final
       setScheduleRows(imported);
       setStatus({ ok: true, text: `Шалгалтын хуваариас ${imported} мөр уншлаа. Одоо «Шалгалтаа олох» товчийг дарна уу.` });
     } catch (err) {
@@ -82,11 +108,12 @@ export default function Calendar() {
     setBusy("match");
     setStatus(null);
     try {
-      const { added } = await api<{ added: { title: string; date: string }[] }>("/api/calendar", "POST", { match: true });
+      const { added, ambiguous } = await api<{ added: { title: string; date: string }[]; ambiguous: string[] }>("/api/calendar", "POST", { match: true });
+      const skipped = ambiguous?.length ? ` ${ambiguous.join(", ")}: группээ мэдэхгүй тул алгаслаа — infosys-ээс хуваариа татвал групп тань тодорхой болно.` : "";
       if (!classes.length) setStatus({ ok: false, text: "Эхлээд хичээлүүдээ (кодтой нь) нэмнэ үү — шалгалтыг хичээлийн кодоор хайдаг." });
-      else if (!added.length) setStatus({ ok: false, text: "Таны хичээлийн кодуудад тохирох шинэ шалгалт хуваариас олдсонгүй." });
+      else if (!added.length) setStatus({ ok: false, text: "Таны хичээлийн кодуудад тохирох шинэ шалгалт хуваариас олдсонгүй." + skipped });
       else {
-        setStatus({ ok: true, text: `${added.length} шалгалт календарьт нэмэгдлээ.` });
+        setStatus({ ok: true, text: `${added.length} шалгалт календарьт нэмэгдлээ.` + skipped });
         const first = added.map((a) => a.date).sort()[0];
         setSelected(first);
         setCursor(new Date(+first.slice(0, 4), +first.slice(5, 7) - 1, 1));
@@ -108,20 +135,43 @@ export default function Calendar() {
             <p>Хичээлийн хуваарь, шалгалт, чухал өдрүүд нэг дор. AI туслахад хуваариа бичээд оруулуулж бас болно.</p>
           </div>
           <div className="cal-tools">
+            <button className={`btn ${showInfosys ? "btn-primary" : "btn-secondary"}`} onClick={() => setShowInfosys((v) => !v)} aria-expanded={showInfosys}>
+              <Link2 size={16} /> infosys
+            </button>
             <input ref={fileRef} type="file" accept=".xlsx,.xls" hidden onChange={importSchedule} />
-            <button className="btn btn-secondary" onClick={() => fileRef.current?.click()} disabled={busy === "import"}>
+            <button className="btn btn-secondary cal-tool-extra" onClick={() => fileRef.current?.click()} disabled={busy === "import"}>
               {busy === "import" ? <span className="spinner" aria-hidden="true" /> : <FileSpreadsheet size={16} />} Шалгалтын хуваарь оруулах
             </button>
-            <button className="btn btn-secondary" onClick={match} disabled={!scheduleRows || busy === "match"} title={scheduleRows ? `${scheduleRows} мөр оруулсан` : "Эхлээд Excel файлаа оруулна уу"}>
+            <button className="btn btn-secondary cal-tool-extra" onClick={match} disabled={!scheduleRows || busy === "match"} title={scheduleRows ? `${scheduleRows} мөр оруулсан` : "Эхлээд Excel файлаа оруулна уу"}>
               {busy === "match" ? <span className="spinner" aria-hidden="true" /> : <SearchCheck size={16} />} Шалгалтаа олох
             </button>
-            <button className="btn btn-secondary" onClick={() => exportCalendar(classes, events)} disabled={!classes.length && !events.length}>
+            <button className="btn btn-secondary cal-tool-extra" onClick={() => exportCalendar(classes, events)} disabled={!classes.length && !events.length}>
               <Download size={16} /> Excel татах
             </button>
+            <div className="cal-tool-more" ref={moreRef}>
+              <button className="btn btn-secondary" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen} aria-haspopup="menu">
+                {busy ? <span className="spinner" aria-hidden="true" /> : <Ellipsis size={16} />} Бусад
+              </button>
+              {moreOpen && (
+                <div className="pop menu cal-more-menu" role="menu">
+                  <button role="menuitem" onClick={() => { setMoreOpen(false); fileRef.current?.click(); }} disabled={busy === "import"}>
+                    <FileSpreadsheet size={16} aria-hidden="true" /> Шалгалтын хуваарь оруулах
+                  </button>
+                  <button role="menuitem" onClick={() => { setMoreOpen(false); match(); }} disabled={!scheduleRows || busy === "match"}>
+                    <SearchCheck size={16} aria-hidden="true" /> Шалгалтаа олох{!scheduleRows && <small> — эхлээд Excel оруулна</small>}
+                  </button>
+                  <button role="menuitem" onClick={() => { setMoreOpen(false); exportCalendar(classes, events); }} disabled={!classes.length && !events.length}>
+                    <Download size={16} aria-hidden="true" /> Excel татах
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
         {status && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"} style={{ marginBottom: 16 }}>{status.text}</div>}
+
+        {showInfosys && <InfosysPanel onImported={load} />}
 
         <div className="cal-layout">
           <section className="card cal-month" aria-label="Сарын календарь">
@@ -133,22 +183,37 @@ export default function Calendar() {
             </div>
             <div className="cal-grid" role="grid">
               {WEEKDAYS.map((w) => <div key={w} className="cal-dow" role="columnheader">{w.slice(0, 2)}</div>)}
-              {days.map((d) => {
+              {days.map((d, idx) => {
                 const key = ymd(d);
                 const evs = eventsByDate.get(key) ?? [];
-                const hasClass = classes.some((c) => c.weekday === weekdayOf(d));
+                const cls = classes.filter((c) => c.weekday === weekdayOf(d) && classOnDate(c, key));
+                const chips = [
+                  ...evs.map((e) => ({ id: `e${e.id}`, kind: e.kind, label: e.title, hint: e.title })),
+                  ...cls.map((c) => ({ id: `c${c.id}`, kind: "class", label: c.code || c.title, hint: `${c.start_time}–${c.end_time} ${c.title}` })),
+                ];
+                const examCode = evs.filter((e) => e.kind === "exam").map(codeOf).find(Boolean) ?? "";
+                const dotKinds = [...(cls.length ? ["class"] : []), ...new Set(evs.map((e) => e.kind))];
                 return (
                   <button key={key} role="gridcell" className="cal-day" onClick={() => setSelected(key)}
-                    data-out={d.getMonth() !== cursor.getMonth()} data-today={key === ymd(today)} aria-selected={key === selected}
-                    aria-label={`${d.getMonth() + 1}-р сарын ${d.getDate()}${evs.length ? `, ${evs.length} үйл явдал` : ""}`}>
+                    data-trail={trailing(idx)} data-out={d.getMonth() !== cursor.getMonth()} data-today={key === ymd(today)} aria-selected={key === selected}
+                    aria-label={`${d.getMonth() + 1}-р сарын ${d.getDate()}${evs.length ? `, ${evs.length} үйл явдал` : ""}${cls.length ? `, ${cls.length} хичээл` : ""}`}>
                     <span className="cal-num">{d.getDate()}</span>
-                    {evs.slice(0, 2).map((e) => <span key={e.id} className="cal-ev" data-kind={e.kind}>{e.title}</span>)}
-                    {evs.length > 2 && <span className="cal-more">+{evs.length - 2}</span>}
-                    {hasClass && evs.length === 0 && <span className="cal-classdot" aria-hidden="true" />}
+                    {chips.slice(0, 3).map((c) => <span key={c.id} className="cal-ev" data-kind={c.kind} title={c.hint}>{c.label}</span>)}
+                    {chips.length > 3 && <span className="cal-more">+{chips.length - 3}</span>}
+                    {dotKinds.length > 0 && (
+                      <span className="cal-dots" aria-hidden="true">{dotKinds.map((k) => <i key={k} data-kind={k} />)}</span>
+                    )}
+                    {examCode && <span className="cal-code" aria-hidden="true">{examCode}</span>}
                   </button>
                 );
               })}
             </div>
+            <p className="cal-legend" aria-hidden="true">
+              <span><i data-kind="class" /> Хичээл</span>
+              <span><i data-kind="exam" /> Шалгалт</span>
+              <span><i data-kind="deadline" /> Хугацаа</span>
+              <span><i data-kind="event" /> Үйл явдал</span>
+            </p>
           </section>
 
           <section className="card cal-daypanel" aria-label="Сонгосон өдөр">
@@ -188,33 +253,6 @@ export default function Calendar() {
             {form === "class" && <ClassForm weekday={weekdayOf(selDate)} onDone={() => { setForm(""); load(); }} />}
           </section>
         </div>
-
-        <section className="timetable" aria-labelledby="tt-h">
-          <h2 id="tt-h">Долоо хоногийн хуваарь</h2>
-          {classes.length === 0 ? (
-            <div className="empty">Хуваарь хоосон байна. Өдөр сонгоод «Хичээл» товчоор нэмэх, эсвэл AI туслахад хуваариа бичээд оруулуулаарай.</div>
-          ) : (
-            <div className="tt-grid">
-              {WEEKDAYS.map((w, i) => {
-                const list = classes.filter((c) => c.weekday === i + 1);
-                if (!list.length && i > 4) return null;
-                return (
-                  <div key={w} className="tt-col">
-                    <h3>{w}</h3>
-                    {list.length === 0 && <p className="cal-none">Хичээлгүй</p>}
-                    {list.map((c) => (
-                      <div key={c.id} className="tt-item" data-kind={c.kind}>
-                        <span className="agenda-time">{c.start_time}–{c.end_time}</span>
-                        <strong>{c.title}</strong>
-                        <small>{[c.code, KIND[c.kind], c.room].filter(Boolean).join(" · ")}</small>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
       </div>
     </div>
   );

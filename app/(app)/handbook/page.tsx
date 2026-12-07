@@ -18,7 +18,7 @@ export default function DocumentsPage() {
       <div className="page-inner">
         <header className="page-head">
           <h1>Журам, стандарт</h1>
-          <p>AI туслахын хариултын эх сурвалж болох журам, стандартууд. Эндээс шууд уншиж, шалгаж болно.</p>
+          <p>AI туслахын хариултын эх сурвалж болох журам, стандартууд — infosys.ufe.edu.mn дээрх СЭЗИС-ийн журмууд оруулаад. Эндээс шууд уншиж, шалгаж болно.</p>
         </header>
         <DocBrowser docs={docs} />
       </div>

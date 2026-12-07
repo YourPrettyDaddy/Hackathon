@@ -14,7 +14,8 @@ export default function Markdown({ children }: { children: string }) {
           ),
           a: ({ node: _n, href, ...props }) => {
             const external = href?.startsWith("http");
-            return <a href={href} {...(external ? { target: "_blank", rel: "noreferrer" } : {})} {...props} />;
+            const download = href?.startsWith("/api/docs/download");
+            return <a href={href} {...(external ? { target: "_blank", rel: "noreferrer" } : {})} {...(download ? { download: "", className: "md-download" } : {})} {...props} />;
           },
         }}
       >

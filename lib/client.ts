@@ -35,7 +35,7 @@ export function resizeImage(file: File, max: number, quality = 0.82): Promise<st
   });
 }
 
-const sqlDate = (s: string) => new Date(s.replace(" ", "T") + "Z");
+export const sqlDate = (s: string) => new Date(s.replace(" ", "T") + "Z");
 
 /** "Дөнгөж сая", "5 мин", "3 цаг", "12-р сарын 5". */
 export function timeAgo(sql: string) {

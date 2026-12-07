@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowRight, BookOpen, FileCheck2, Phone, Search } from "lucide-react";
+import { ArrowRight, Award, BookOpen, Briefcase, FileCheck2, GraduationCap, Home, Languages, Phone, Scale, Search, ShieldCheck, ClipboardCheck } from "lucide-react";
 
 type Doc = { slug: string; title: string; category: string; summary: string; text: string };
 
@@ -10,6 +10,14 @@ const ICONS: Record<string, typeof BookOpen> = {
   "Хичээлийн систем": BookOpen,
   "Баримт бичгийн стандарт": FileCheck2,
   "Лавлах": Phone,
+  "Журам ба дүрэм": Scale,
+  "Ёс зүй": ShieldCheck,
+  "Шалгалт ба үнэлгээ": ClipboardCheck,
+  "Тэтгэлэг ба урамшуулал": Award,
+  "Дадлага": Briefcase,
+  "Гадаад хэл": Languages,
+  "Оюутны амьдрал": Home,
+  "Хөтөлбөр": GraduationCap,
 };
 
 export default function DocBrowser({ docs }: { docs: Doc[] }) {

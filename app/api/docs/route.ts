@@ -1,20 +1,40 @@
 import { db } from "@/lib/db";
 import { bad, id, route, text } from "@/lib/api";
+import { TEMPLATE_KEYS } from "@/lib/forms";
+import { studentOf } from "@/lib/student";
 
-const TEMPLATES = ["biye-daalt", "dadlaga", "blank"];
-
+/**
+ * GET ?id=1      → one document
+ * GET ?catalog=1 → catalog data: usage per template (all students), my pins, auto-fill profile
+ * GET            → my documents (registry)
+ */
 export const GET = route(({ user, req }) => {
-  const docId = new URL(req.url).searchParams.get("id");
+  const u = new URL(req.url).searchParams;
+  const docId = u.get("id");
   if (docId) {
     const doc = db.prepare("SELECT id, template, title, data, updated_at FROM docs WHERE id = ? AND user_id = ?").get(id(docId), user.id);
     if (!doc) bad("Баримт олдсонгүй.", 404);
-    return { doc };
+    return { doc, student: studentOf(user) };
+  }
+  if (u.get("catalog")) {
+    const usage = Object.fromEntries(
+      (db.prepare("SELECT template, COUNT(*) AS n FROM docs GROUP BY template").all() as { template: string; n: number }[]).map((r) => [r.template, r.n])
+    );
+    const pins = (db.prepare("SELECT template FROM doc_pins WHERE user_id = ? ORDER BY created_at").all(user.id) as { template: string }[]).map((r) => r.template);
+    return { usage, pins, student: studentOf(user) };
   }
   return { docs: db.prepare("SELECT id, template, title, updated_at FROM docs WHERE user_id = ? ORDER BY updated_at DESC").all(user.id) };
 });
 
+/** { template, title, data } → new document; { pin: key, on: bool } → pin/unpin in «Түгээмэл» */
 export const POST = route(({ user, body }) => {
-  if (!TEMPLATES.includes(body.template)) bad("Загвар буруу байна.");
+  if (typeof body.pin === "string") {
+    if (!TEMPLATE_KEYS.includes(body.pin)) bad("Загвар буруу байна.");
+    if (body.on) db.prepare("INSERT OR IGNORE INTO doc_pins (user_id, template) VALUES (?, ?)").run(user.id, body.pin);
+    else db.prepare("DELETE FROM doc_pins WHERE user_id = ? AND template = ?").run(user.id, body.pin);
+    return { ok: true };
+  }
+  if (!TEMPLATE_KEYS.includes(body.template)) bad("Загвар буруу байна.");
   const data = JSON.stringify(body.data ?? {});
   if (data.length > 600_000) bad("Баримт хэт том байна.");
   const info = db.prepare("INSERT INTO docs (user_id, template, title, data) VALUES (?,?,?,?)").run(user.id, body.template, text(body.title, 200) || "Нэргүй баримт", data);

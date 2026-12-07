@@ -45,9 +45,35 @@ function withTransactions(raw: DatabaseSync): Db {
   });
 }
 
-function open() {
+/**
+ * Several processes can initialise a fresh DB at the same moment (`next build` workers). Switching a new file
+ * to WAL can report SQLITE_BUSY without honouring busy_timeout, so retry the whole setup with a short jittered wait.
+ */
+function open(): Db {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return init();
+    } catch (e) {
+      if (attempt >= 30 || !/locked|busy/i.test(String((e as Error)?.message ?? e))) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 + Math.floor(Math.random() * 150));
+    }
+  }
+}
+
+function init() {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  const db = withTransactions(new DatabaseSync(DB_PATH));
+  // timeout = busy_timeout: wait up to 10 s for another process's lock instead of failing.
+  const db = withTransactions(new DatabaseSync(DB_PATH, { timeout: 10000 }));
+  try {
+    setup(db);
+    return db;
+  } catch (e) {
+    db.close(); // a failed attempt must not keep holding the lock
+    throw e;
+  }
+}
+
+function setup(db: Db) {
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA foreign_keys = ON");
   db.exec(`
@@ -119,6 +145,19 @@ function open() {
       user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       content    TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS comment_reactions (
+      comment_id INTEGER NOT NULL REFERENCES post_comments(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type       TEXT NOT NULL,
+      PRIMARY KEY (comment_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS post_saves (
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (post_id, user_id)
     );
 
     -- Friends
@@ -282,16 +321,83 @@ function open() {
       data       TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    -- infosys.ufe.edu.mn link. Only the (AES-GCM sealed) NextAuth session cookie is kept, never the password.
+    CREATE TABLE IF NOT EXISTS infosys_links (
+      user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      enc_cookie   TEXT NOT NULL,
+      semesters    TEXT NOT NULL DEFAULT '[]',
+      student_code TEXT NOT NULL DEFAULT '',
+      student_name TEXT NOT NULL DEFAULT '',
+      profession   TEXT NOT NULL DEFAULT '',
+      last_sync    TEXT,
+      last_semester INTEGER,
+      connected_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+  // Additive column migrations. Several processes can open a fresh DB at once (e.g. `next build`
+  // workers), so a column another process just added is not an error.
+  const addColumn = (table: string, col: string, def: string) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (cols.some((c) => c.name === col)) return;
+    try {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    } catch (e) {
+      if (!/duplicate column/i.test(String(e))) throw e;
+    }
+  };
+  // classes.source: 'manual' rows are the student's own; 'infosys' rows are replaced on every sync.
+  addColumn("classes", "source", "TEXT NOT NULL DEFAULT 'manual'");
+  // Optional term range (YYYY-MM-DD) — a weekly class only shows on dates inside it. NULL = open-ended.
+  addColumn("classes", "valid_from", "TEXT");
+  addColumn("classes", "valid_to", "TEXT");
+  // The student's registered group for the course (infosys lessonGroupCode) — finals are scheduled per group.
+  addColumn("classes", "grp", "TEXT NOT NULL DEFAULT ''");
+  addColumn("exam_schedule", "grp", "TEXT NOT NULL DEFAULT ''");
+  addColumn("exam_schedule", "end_time", "TEXT NOT NULL DEFAULT ''");
+  addColumn("exam_schedule", "mode", "TEXT NOT NULL DEFAULT ''");
+  // term_semester is set only when the student edits the term by hand (re-sync then keeps it).
+  addColumn("infosys_links", "term_from", "TEXT");
+  addColumn("infosys_links", "term_to", "TEXT");
+  addColumn("infosys_links", "term_semester", "INTEGER");
+
+  db.exec(`
+    -- infosys news (backinfo /news/list + /news/read), synced with a connected student's session.
+    CREATE TABLE IF NOT EXISTS news (
+      id           INTEGER PRIMARY KEY,
+      title        TEXT NOT NULL,
+      abstract     TEXT NOT NULL DEFAULT '',
+      body         TEXT NOT NULL DEFAULT '',
+      category     TEXT NOT NULL DEFAULT '',
+      department   TEXT NOT NULL DEFAULT '',
+      published_at TEXT NOT NULL DEFAULT '',
+      fetched_at   TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_news_pub ON news(published_at DESC);
+    CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+    -- Full-text index for AI retrieval: knowledge sections (kind 'doc') and news (kind 'news').
+    CREATE VIRTUAL TABLE IF NOT EXISTS kb_fts USING fts5(
+      kind UNINDEXED, ref UNINDEXED, title, heading, body,
+      tokenize = "unicode61 remove_diacritics 2"
+    );
+
+    -- Document catalog: templates a student pinned to «Түгээмэл».
+    CREATE TABLE IF NOT EXISTS doc_pins (
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      template   TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, template)
+    );
   `);
   // Columns added after the first release: add them to databases created before.
   const userCols = (db.prepare("PRAGMA table_info(users)").all() as { name: string }[]).map((c) => c.name);
   if (!userCols.includes("avatar_frame")) db.exec("ALTER TABLE users ADD COLUMN avatar_frame TEXT NOT NULL DEFAULT ''");
   const projectCols = (db.prepare("PRAGMA table_info(projects)").all() as { name: string }[]).map((c) => c.name);
   if (!projectCols.includes("roles")) db.exec("ALTER TABLE projects ADD COLUMN roles TEXT NOT NULL DEFAULT '[]'");
-  return db;
 }
 
-export const db: Db =globalThis.__hubDb ?? (globalThis.__hubDb = open());
+export const db: Db = globalThis.__hubDb ?? (globalThis.__hubDb = open());
 
 export type User = {
   id: number;
@@ -346,6 +452,7 @@ export function areFriends(a: number, b: number) {
 export type ClassRow = {
   id: number; title: string; code: string; kind: string; weekday: number;
   start_time: string; end_time: string; room: string; teacher: string;
+  source: string; valid_from: string | null; valid_to: string | null; grp: string;
 };
 export type EventRow = {
   id: number; exam_id: number | null; title: string; kind: string; date: string;
@@ -368,7 +475,7 @@ export function listEvents(userId: number) {
 }
 
 /** Returns an error string, or the new row id. */
-export function addClass(userId: number, c: Record<string, unknown>): string | number {
+export function addClass(userId: number, c: Record<string, unknown>, source: "manual" | "infosys" = "manual"): string | number {
   const title = str(c.title);
   const weekday = Number(c.weekday);
   const start = time(c.start ?? c.start_time);
@@ -379,8 +486,9 @@ export function addClass(userId: number, c: Record<string, unknown>): string | n
   if (end <= start) return "Дуусах цаг эхлэх цагаас хойш байх ёстой.";
   const kind = ["lecture", "seminar", "lab"].includes(str(c.kind)) ? str(c.kind) : "lecture";
   const info = db
-    .prepare("INSERT INTO classes (user_id, title, code, kind, weekday, start_time, end_time, room, teacher) VALUES (?,?,?,?,?,?,?,?,?)")
-    .run(userId, title, str(c.code, 20).toUpperCase(), kind, weekday, start, end, str(c.room, 60), str(c.teacher, 80));
+    .prepare("INSERT INTO classes (user_id, title, code, kind, weekday, start_time, end_time, room, teacher, source, grp, valid_from, valid_to) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run(userId, title, str(c.code, 20).toUpperCase(), kind, weekday, start, end, str(c.room, 60), str(c.teacher, 80), source, normGroup(c.group ?? c.grp),
+      DATE_RE.test(str(c.valid_from, 10)) ? str(c.valid_from, 10) : null, DATE_RE.test(str(c.valid_to, 10)) ? str(c.valid_to, 10) : null);
   return Number(info.lastInsertRowid);
 }
 
@@ -396,15 +504,25 @@ export function addEvent(userId: number, e: Record<string, unknown>, examId: num
   return Number(info.lastInsertRowid);
 }
 
+/** "614", 614, "614.0", " 1-637 " → comparable group code. */
+export const normGroup = (v: unknown) => String(v ?? "").trim().replace(/\.0+$/, "").replace(/\s+/g, "").toUpperCase().slice(0, 30);
+
+type ExamRow = { code: string; name: string; grp: string; date: string; time: string; end_time: string; room: string; mode: string };
+
 /**
- * Match the imported school-wide exam schedule against the student's own classes
- * (by course code, falling back to the course name) and add the exams to their calendar.
+ * Match the imported school-wide exam schedule against the student's own classes and add the exams
+ * to their calendar. Finals are per group, so when the class knows the student's group (infosys import)
+ * only that group's slot is used; a course with several differently-timed groups and no known group
+ * is skipped rather than flooding the calendar.
  */
-export function matchExams(userId: number): { added: { title: string; date: string; time: string }[]; scheduleRows: number } {
+export function matchExams(userId: number): {
+  added: { title: string; date: string; time: string }[]; scheduleRows: number; ambiguous: string[];
+} {
   const scheduleRows = (db.prepare("SELECT COUNT(*) AS n FROM exam_schedule").get() as { n: number }).n;
   const classes = listClasses(userId);
   const seen = new Set<string>();
   const added: { title: string; date: string; time: string }[] = [];
+  const ambiguous: string[] = [];
   const exists = db.prepare("SELECT 1 FROM events WHERE user_id = ? AND kind = 'exam' AND title = ? AND date = ?");
   for (const c of classes) {
     const key = (c.code || c.title).toUpperCase();
@@ -412,16 +530,23 @@ export function matchExams(userId: number): { added: { title: string; date: stri
     seen.add(key);
     const rows = (c.code
       ? db.prepare("SELECT * FROM exam_schedule WHERE REPLACE(UPPER(code), ' ', '') = ?").all(c.code.replace(/\s/g, "").toUpperCase())
-      : db.prepare("SELECT * FROM exam_schedule WHERE name LIKE ?").all(`%${c.title}%`)) as {
-      code: string; name: string; date: string; time: string; room: string;
-    }[];
-    for (const r of rows) {
-      if (!DATE_RE.test(r.date)) continue;
-      const title = `${c.title} — улирлын шалгалт`;
+      : db.prepare("SELECT * FROM exam_schedule WHERE name LIKE ?").all(`%${c.title}%`)) as ExamRow[];
+    let pick = rows.filter((r) => DATE_RE.test(r.date));
+    if (!pick.length) continue;
+    const groups = new Set(classes.filter((x) => (x.code || x.title).toUpperCase() === key && x.grp).map((x) => normGroup(x.grp)));
+    const mine = pick.filter((r) => r.grp && groups.has(normGroup(r.grp)));
+    if (mine.length) pick = mine;
+    else if (new Set(pick.map((r) => `${r.date} ${r.time}`)).size > 1) {
+      ambiguous.push(c.code || c.title);
+      continue;
+    }
+    for (const r of pick) {
+      const title = `${c.title} — эцсийн шалгалт`;
       if (exists.get(userId, title, r.date)) continue;
-      const id = addEvent(userId, { title, date: r.date, start: r.time, location: r.room, kind: "exam", note: "Шалгалтын хуваариас автоматаар нэмэгдсэн." });
+      const note = ["Шалгалтын хуваариас автоматаар нэмэгдсэн.", r.mode, r.grp && `Групп ${r.grp}`].filter(Boolean).join(" · ");
+      const id = addEvent(userId, { title, date: r.date, start: r.time, end: r.end_time, location: r.room, kind: "exam", note });
       if (typeof id === "number") added.push({ title, date: r.date, time: r.time });
     }
   }
-  return { added, scheduleRows };
+  return { added, scheduleRows, ambiguous };
 }
