@@ -1,6 +1,6 @@
 import "server-only";
 import { bad, text } from "./api";
-import { db, PUB, type User } from "./db";
+import { addColumnTo, db, PUB, type User } from "./db";
 
 /**
  * Community: тэнхим (departments). Enter a department and post; its posts also show in the main news feed.
@@ -27,11 +27,10 @@ db.exec(`
   );
 `);
 const cols = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
-if (!cols("departments").includes("post_mode"))
-  db.exec("ALTER TABLE departments ADD COLUMN post_mode TEXT NOT NULL DEFAULT 'open' CHECK (post_mode IN ('open', 'approved'))");
+// addColumnTo tolerates another process (next build workers) adding the same column at the same time.
+addColumnTo(db, "departments", "post_mode", "TEXT NOT NULL DEFAULT 'open' CHECK (post_mode IN ('open', 'approved'))");
 // Posts made in a department carry it, so the feed can say where they came from.
-if (!cols("posts").includes("department_id")) {
-  db.exec("ALTER TABLE posts ADD COLUMN department_id INTEGER REFERENCES departments(id) ON DELETE CASCADE");
+if (addColumnTo(db, "posts", "department_id", "INTEGER REFERENCES departments(id) ON DELETE CASCADE")) {
   // An earlier build posted into majors inside a department: move those posts up to the department.
   if (cols("posts").includes("major_id") && db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'majors'").get())
     db.exec("UPDATE posts SET department_id = (SELECT department_id FROM majors WHERE majors.id = posts.major_id) WHERE major_id IS NOT NULL");

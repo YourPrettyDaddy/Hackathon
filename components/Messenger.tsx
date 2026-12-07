@@ -342,9 +342,9 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
 
   const load = useCallback(async () => {
     if (!chat.enc_key) {
-      // Added before we had a key pair: the key arrives once a member opens Messages.
+      // Added before we had a key pair: the key arrives once a member opens Messages. Not an error.
       setMessages([]);
-      setError("Энэ чатын түлхүүр удахгүй ирнэ — найз тань UFE Hub-ийн чатыг нээхэд автоматаар хүлээж авна. Дараа нь бүх мессеж харагдана.");
+      setError("");
       return;
     }
     try {
@@ -449,7 +449,13 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
 
       <div className="m-messages" ref={scrollRef} aria-live="polite">
         {error && <div className="alert alert-error" role="alert">{error}</div>}
-        {messages?.length === 0 && !error && <div className="empty">Мессеж алга. Анхны мессежээ бичээрэй.</div>}
+        {!chat.enc_key && (
+          <div className="alert alert-info" role="status">
+            <Lock size={16} aria-hidden="true" />
+            <span>Шифрлэлтийн түлхүүр удахгүй ирнэ. Найз тань UFE Hub-ийн чатыг нээмэгц автоматаар хүлээж авах бөгөөд өмнө бичсэн бүх мессеж харагдана.</span>
+          </div>
+        )}
+        {messages?.length === 0 && !error && chat.enc_key && <div className="empty">Мессеж алга. Анхны мессежээ бичээрэй.</div>}
         {messages?.map((m, i) => {
           const mine = m.sender_id === me.id;
           const showName = chat.is_group === 1 && !mine && messages[i - 1]?.sender_id !== m.sender_id;

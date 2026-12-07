@@ -516,3 +516,6 @@ img.avatar { display: block; }
   .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 2px 0; font-size: 12px; color: var(--muted); }
   .cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
 }
+
+.alert-info { background: var(--accent-soft); color: var(--ink-2); }
+.alert-info svg { color: var(--accent); }

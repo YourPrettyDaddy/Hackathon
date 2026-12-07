@@ -96,6 +96,22 @@ export function hasFts(): boolean {
 }
 
 /**
+ * Additive column migration that tolerates concurrent processes (`next build` workers): a column another
+ * process just added is not an error. Returns true when this call added it.
+ */
+export function addColumnTo(db: Db, table: string, col: string, def: string): boolean {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (cols.some((c) => c.name === col)) return false;
+  try {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    return true;
+  } catch (e) {
+    if (/duplicate column/i.test(String(e))) return false;
+    throw e;
+  }
+}
+
+/**
  * Several processes can initialise a fresh DB at the same moment (`next build` workers). Switching a new file
  * to WAL can report SQLITE_BUSY without honouring busy_timeout, so retry the whole setup with a short jittered wait.
  */
@@ -386,17 +402,7 @@ function setup(db: Db) {
       connected_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
-  // Additive column migrations. Several processes can open a fresh DB at once (e.g. `next build`
-  // workers), so a column another process just added is not an error.
-  const addColumn = (table: string, col: string, def: string) => {
-    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
-    if (cols.some((c) => c.name === col)) return;
-    try {
-      db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
-    } catch (e) {
-      if (!/duplicate column/i.test(String(e))) throw e;
-    }
-  };
+  const addColumn = (table: string, col: string, def: string) => addColumnTo(db, table, col, def);
   // classes.source: 'manual' rows are the student's own; 'infosys' rows are replaced on every sync.
   addColumn("classes", "source", "TEXT NOT NULL DEFAULT 'manual'");
   // Optional term range (YYYY-MM-DD) — a weekly class only shows on dates inside it. NULL = open-ended.
