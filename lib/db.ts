@@ -197,7 +197,23 @@ function open() {
       data       TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    -- infosys.ufe.edu.mn link. Only the (AES-GCM sealed) NextAuth session cookie is kept, never the password.
+    CREATE TABLE IF NOT EXISTS infosys_links (
+      user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      enc_cookie   TEXT NOT NULL,
+      semesters    TEXT NOT NULL DEFAULT '[]',
+      student_code TEXT NOT NULL DEFAULT '',
+      student_name TEXT NOT NULL DEFAULT '',
+      profession   TEXT NOT NULL DEFAULT '',
+      last_sync    TEXT,
+      last_semester INTEGER,
+      connected_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
+  // classes.source: 'manual' rows are the student's own; 'infosys' rows are replaced on every sync.
+  const classCols = db.prepare("PRAGMA table_info(classes)").all() as { name: string }[];
+  if (!classCols.some((c) => c.name === "source")) db.exec("ALTER TABLE classes ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
   return db;
 }
 
@@ -276,7 +292,7 @@ export function listEvents(userId: number) {
 }
 
 /** Returns an error string, or the new row id. */
-export function addClass(userId: number, c: Record<string, unknown>): string | number {
+export function addClass(userId: number, c: Record<string, unknown>, source: "manual" | "infosys" = "manual"): string | number {
   const title = str(c.title);
   const weekday = Number(c.weekday);
   const start = time(c.start ?? c.start_time);
@@ -287,8 +303,8 @@ export function addClass(userId: number, c: Record<string, unknown>): string | n
   if (end <= start) return "Дуусах цаг эхлэх цагаас хойш байх ёстой.";
   const kind = ["lecture", "seminar", "lab"].includes(str(c.kind)) ? str(c.kind) : "lecture";
   const info = db
-    .prepare("INSERT INTO classes (user_id, title, code, kind, weekday, start_time, end_time, room, teacher) VALUES (?,?,?,?,?,?,?,?,?)")
-    .run(userId, title, str(c.code, 20).toUpperCase(), kind, weekday, start, end, str(c.room, 60), str(c.teacher, 80));
+    .prepare("INSERT INTO classes (user_id, title, code, kind, weekday, start_time, end_time, room, teacher, source) VALUES (?,?,?,?,?,?,?,?,?,?)")
+    .run(userId, title, str(c.code, 20).toUpperCase(), kind, weekday, start, end, str(c.room, 60), str(c.teacher, 80), source);
   return Number(info.lastInsertRowid);
 }
 

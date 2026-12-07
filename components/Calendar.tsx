@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarPlus, ChevronLeft, ChevronRight, Download, FileSpreadsheet, MapPin, Plus, SearchCheck, Trash2 } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Link2, MapPin, Plus, SearchCheck, Trash2 } from "lucide-react";
 import { api, WEEKDAYS, ymd } from "@/lib/client";
+import InfosysPanel from "./InfosysPanel";
 import { exportCalendar, parseScheduleWorkbook } from "@/lib/schedule-xlsx";
 
 type ClassRow = { id: number; title: string; code: string; kind: string; weekday: number; start_time: string; end_time: string; room: string; teacher: string };
@@ -22,6 +23,7 @@ export default function Calendar() {
   const [form, setForm] = useState<"" | "event" | "class">("");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState("");
+  const [showInfosys, setShowInfosys] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => {
@@ -108,6 +110,9 @@ export default function Calendar() {
             <p>Хичээлийн хуваарь, шалгалт, чухал өдрүүд нэг дор. AI туслахад хуваариа бичээд оруулуулж бас болно.</p>
           </div>
           <div className="cal-tools">
+            <button className={`btn ${showInfosys ? "btn-primary" : "btn-secondary"}`} onClick={() => setShowInfosys((v) => !v)} aria-expanded={showInfosys}>
+              <Link2 size={16} /> infosys
+            </button>
             <input ref={fileRef} type="file" accept=".xlsx,.xls" hidden onChange={importSchedule} />
             <button className="btn btn-secondary" onClick={() => fileRef.current?.click()} disabled={busy === "import"}>
               {busy === "import" ? <span className="spinner" aria-hidden="true" /> : <FileSpreadsheet size={16} />} Шалгалтын хуваарь оруулах
@@ -122,6 +127,8 @@ export default function Calendar() {
         </header>
 
         {status && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"} style={{ marginBottom: 16 }}>{status.text}</div>}
+
+        {showInfosys && <InfosysPanel onImported={load} />}
 
         <section className="timetable" aria-labelledby="tt-h">
           <h2 id="tt-h">Долоо хоногийн хуваарь</h2>
