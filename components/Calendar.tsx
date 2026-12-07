@@ -172,15 +172,15 @@ export default function Calendar() {
                 const evs = eventsByDate.get(key) ?? [];
                 const cls = classes.filter((c) => c.weekday === weekdayOf(d));
                 const chips = [
-                  ...evs.map((e) => ({ id: `e${e.id}`, kind: e.kind, label: e.title })),
-                  ...cls.map((c) => ({ id: `c${c.id}`, kind: "class", label: `${c.start_time} ${c.code || c.title}` })),
+                  ...evs.map((e) => ({ id: `e${e.id}`, kind: e.kind, label: e.title, hint: e.title })),
+                  ...cls.map((c) => ({ id: `c${c.id}`, kind: "class", label: c.code || c.title, hint: `${c.start_time}–${c.end_time} ${c.title}` })),
                 ];
                 return (
                   <button key={key} role="gridcell" className="cal-day" onClick={() => setSelected(key)}
                     data-out={d.getMonth() !== cursor.getMonth()} data-today={key === ymd(today)} aria-selected={key === selected}
                     aria-label={`${d.getMonth() + 1}-р сарын ${d.getDate()}${evs.length ? `, ${evs.length} үйл явдал` : ""}${cls.length ? `, ${cls.length} хичээл` : ""}`}>
                     <span className="cal-num">{d.getDate()}</span>
-                    {chips.slice(0, 3).map((c) => <span key={c.id} className="cal-ev" data-kind={c.kind}>{c.label}</span>)}
+                    {chips.slice(0, 3).map((c) => <span key={c.id} className="cal-ev" data-kind={c.kind} title={c.hint}>{c.label}</span>)}
                     {chips.length > 3 && <span className="cal-more">+{chips.length - 3}</span>}
                   </button>
                 );
