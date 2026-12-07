@@ -405,6 +405,10 @@ function setup(db: Db) {
   const addColumn = (table: string, col: string, def: string) => addColumnTo(db, table, col, def);
   // classes.source: 'manual' rows are the student's own; 'infosys' rows are replaced on every sync.
   addColumn("classes", "source", "TEXT NOT NULL DEFAULT 'manual'");
+  // Per-member chat deletion: messages with id <= cleared_before are gone for this member only;
+  // hidden = deleted from my list until someone writes again.
+  addColumn("chat_members", "cleared_before", "INTEGER NOT NULL DEFAULT 0");
+  addColumn("chat_members", "hidden", "INTEGER NOT NULL DEFAULT 0");
   // Optional term range (YYYY-MM-DD) — a weekly class only shows on dates inside it. NULL = open-ended.
   addColumn("classes", "valid_from", "TEXT");
   addColumn("classes", "valid_to", "TEXT");

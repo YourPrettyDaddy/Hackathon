@@ -519,3 +519,14 @@ img.avatar { display: block; }
 
 .alert-info { background: var(--accent-soft); color: var(--ink-2); }
 .alert-info svg { color: var(--accent); }
+
+/* Typing indicator in a chat (dots come from .typing in globals.css) */
+.typing-row .m-bubble { padding-top: 4px; padding-bottom: 4px; animation: pop 180ms var(--ease); }
+.typing-row .typing { padding: 6px 0; }
+.typing-row .m-sender { margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .typing span, .typing-row .m-bubble { animation: none; } }
+
+.forgot-link { display: block; text-align: right; margin-top: 6px; color: var(--accent); text-decoration: none; }
+.forgot-link:hover { text-decoration: underline; }
+
+.m-list-actions { display: flex; justify-content: flex-end; padding: 0 12px 6px; }

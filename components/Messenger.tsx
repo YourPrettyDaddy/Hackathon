@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, Check, Eraser, Lock, LogOut, MessagesSquare, Trash2, UserPlus, Users, X } from "lucide-react";
 import Avatar from "./Avatar";
 import Loader from "./Loader";
+import { useConfirm } from "./ConfirmDialog";
 import { api, clock, type PublicUser } from "@/lib/client";
 import { decryptText, e2eAvailable, encryptText, hasIdentity, newChatKey, openChatKey, unlockIdentity, wrapChatKey } from "@/lib/e2e";
 
@@ -17,6 +18,7 @@ export default function Messenger({ me }: { me: PublicUser }) {
   const [unlocked, setUnlocked] = useState<boolean | null>(null);
   const [myPub, setMyPub] = useState<string | null>(null);
   const [tab, setTab] = useState<"chats" | "friends">("chats");
+  const [groupReq, setGroupReq] = useState(0);
   const [chats, setChats] = useState<Chat[] | null>(null);
   const [friends, setFriends] = useState<Friends>({ friends: [], incoming: [], outgoing: [] });
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -120,6 +122,11 @@ export default function Messenger({ me }: { me: PublicUser }) {
 
         {tab === "chats" ? (
           <div className="m-scroll">
+            <div className="m-list-actions">
+              <button className="btn btn-ghost small" onClick={() => { setTab("friends"); setGroupReq((n) => n + 1); }}>
+                <Users size={15} /> Бүлэг үүсгэх
+              </button>
+            </div>
             {chats?.length === 0 && (
               <div className="empty">
                 Чат алга. «Найзууд» хэсгээс оюутны кодоор найзаа нэмээд бичиж эхлээрэй.
@@ -141,7 +148,7 @@ export default function Messenger({ me }: { me: PublicUser }) {
             })}
           </div>
         ) : (
-          <FriendsPane friends={friends} reload={loadFriends} openDirect={openDirect}
+          <FriendsPane friends={friends} reload={loadFriends} openDirect={openDirect} groupReq={groupReq}
             createGroup={async (members, name) => { const id = await createChat(members, name); await loadChats(); setTab("chats"); setActiveId(id); }} />
         )}
       </aside>
@@ -204,13 +211,17 @@ function Unlock({ onDone }: { onDone: () => void }) {
   );
 }
 
-function FriendsPane({ friends, reload, openDirect, createGroup }: {
-  friends: Friends; reload: () => void; openDirect: (f: Friend) => void;
+function FriendsPane({ friends, reload, openDirect, createGroup, groupReq }: {
+  friends: Friends; reload: () => void; openDirect: (f: Friend) => void; groupReq: number;
   createGroup: (members: Friend[], name: string) => Promise<void>;
 }) {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [grouping, setGrouping] = useState(false);
+  // «Бүлэг үүсгэх» pressed on the Чатууд tab.
+  useEffect(() => {
+    if (groupReq) setGrouping(true);
+  }, [groupReq]);
   const [picked, setPicked] = useState<number[]>([]);
   const [groupName, setGroupName] = useState("");
 
@@ -321,6 +332,7 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [menu, setMenu] = useState<"" | "add">("");
+  const [dialog, ask] = useConfirm();
 
   // A message drafted in the «Ур чадвар» chat preview waits for this person in sessionStorage:
   // put it in the box once, still unsent, so it goes out encrypted like any other message.
@@ -336,6 +348,8 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
   const cache = useRef(new Map<number, string>());
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastCount = useRef(0);
+  const [typing, setTyping] = useState<number[]>([]);
+  const lastPing = useRef(0);
 
   const pubOf = useCallback((id: number) => chat.members.find((m) => m.id === id)?.pubkey ?? undefined, [chat.members]);
   const key = useCallback(() => openChatKey(chat.enc_key, pubOf), [chat.enc_key, pubOf]);
@@ -349,7 +363,8 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
     }
     try {
       const { key: k } = await key();
-      const { messages: rows } = await api<{ messages: { id: number; sender_id: number; iv: string; ct: string; created_at: string }[] }>(`/api/chats/${chat.id}`);
+      const { messages: rows, typing: who } = await api<{ messages: { id: number; sender_id: number; iv: string; ct: string; created_at: string }[]; typing?: number[] }>(`/api/chats/${chat.id}`);
+      setTyping(who ?? []);
       const out: Msg[] = [];
       for (const r of rows) {
         let text = cache.current.get(r.id);
@@ -378,11 +393,31 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
     lastCount.current = n;
   }, [messages]);
 
+  // Keep the typing bubble in view when it appears — unless the reader has scrolled up.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (typing.length && el && el.scrollHeight - el.scrollTop - el.clientHeight < 120) el.scrollTop = el.scrollHeight;
+  }, [typing.length]);
+
+  /** Tell the others I'm typing — at most every 2.5 s while text changes; stop when the box is emptied. */
+  function typed(v: string) {
+    setInput(v);
+    const now = Date.now();
+    if (!v.trim()) {
+      if (lastPing.current) api(`/api/chats/${chat.id}/typing`, "POST", { typing: false }).catch(() => {});
+      lastPing.current = 0;
+    } else if (now - lastPing.current > 2500) {
+      lastPing.current = now;
+      api(`/api/chats/${chat.id}/typing`, "POST", { typing: true }).catch(() => {});
+    }
+  }
+
   async function send(e: React.FormEvent) {
     e.preventDefault();
     const text = input.trim();
     if (!text) return;
     setInput("");
+    lastPing.current = 0;
     try {
       const { key: k } = await key();
       await api(`/api/chats/${chat.id}`, "POST", await encryptText(k, text));
@@ -394,7 +429,7 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
   }
 
   async function clearHistory() {
-    if (!window.confirm("Энэ чатын бүх мессежийг бүх гишүүнд бүрмөсөн устгах уу? Буцаах боломжгүй.")) return;
+    if (!(await ask({ title: "Чатын түүхийг устгах уу?", body: "Мессежүүд зөвхөн танд устгагдана. Бусад гишүүдэд хэвээр үлдэнэ.", confirm: "Устгах" }))) return;
     await api(`/api/chats/${chat.id}`, "DELETE", { scope: "history" }).catch(() => {});
     cache.current.clear();
     load();
@@ -404,7 +439,10 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
     load();
   }
   async function leave() {
-    if (!window.confirm(chat.is_group ? "Бүлгээс гарах уу?" : "Энэ чатыг устгах уу?")) return;
+    const ok = await ask(chat.is_group
+      ? { title: "Бүлгээс гарах уу?", body: "Бусад гишүүд бүлэгтээ үлдэнэ. Дахин орохын тулд гишүүн тань таныг нэмэх хэрэгтэй.", confirm: "Гарах" }
+      : { title: "Чатыг устгах уу?", body: "Чат зөвхөн таны жагсаалтаас устна. Нөгөө хүнд хэвээр үлдэх бөгөөд тэр дахин бичвэл шинэ мессежүүд нь танд харагдана.", confirm: "Устгах" });
+    if (!ok) return;
     await api(`/api/chats/${chat.id}`, "DELETE", { scope: "leave" }).catch(() => {});
     onLeft();
   }
@@ -426,6 +464,7 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
 
   return (
     <>
+      {dialog}
       <header className="m-head">
         <button className="icon-btn m-back" onClick={back} aria-label="Чатын жагсаалт руу буцах"><ArrowLeft size={20} /></button>
         {chat.is_group ? <span className="avatar group-avatar" aria-hidden="true"><Users size={17} /></span> : <Avatar user={other ?? { username: "?" }} size={38} />}
@@ -470,11 +509,19 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
             </div>
           );
         })}
+        {typing.length > 0 && (
+          <div className="bubble-row typing-row" role="status">
+            <div className="m-bubble">
+              {chat.is_group === 1 && <span className="m-sender">{typing.map((u) => nameOf.get(u) ?? "Гишүүн").join(", ")}</span>}
+              <span className="typing" aria-label={`${typing.map((u) => nameOf.get(u) ?? "Гишүүн").join(", ")} бичиж байна`}><span /><span /><span /></span>
+            </div>
+          </div>
+        )}
       </div>
 
       <form className="m-compose" onSubmit={send}>
         <label htmlFor="m-input" className="sr-only">Мессеж бичих</label>
-        <input id="m-input" className="input" placeholder="Мессеж бичих…" maxLength={4000} autoComplete="off" value={input} onChange={(e) => setInput(e.target.value)} />
+        <input id="m-input" className="input" placeholder="Мессеж бичих…" maxLength={4000} autoComplete="off" value={input} onChange={(e) => typed(e.target.value)} />
         <button className="send-btn" disabled={!input.trim()} aria-label="Илгээх"><ArrowUp size={19} /></button>
       </form>
     </>

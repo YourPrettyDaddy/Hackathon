@@ -559,8 +559,9 @@ function CommentItem({ postId, c, reload }: { postId: number; c: Comment; reload
         </div>
         <div className="comment-actions" ref={ref}>
           <time>{timeAgo(c.created_at)}</time>
-          <button className="comment-like" data-type={mine ?? undefined} aria-pressed={!!mine} onClick={() => react(mine ?? "like")}>
-            {mine && <span className="emoji" aria-hidden="true">{emojiOf(mine)}</span>} {label}
+          <button className="comment-like" data-type={mine ?? undefined} aria-pressed={!!mine} onClick={() => react(mine ?? "like")}
+            aria-label={mine ? `${label} — буцаах` : "Таалагдлаа"} title={mine ? label : "Таалагдлаа"}>
+            {mine ? <span className="emoji" aria-hidden="true">{emojiOf(mine)}</span> : <ThumbsUp size={14} aria-hidden="true" />}
           </button>
           <button className="comment-more" onClick={() => setPicker((p) => !p)} aria-expanded={picker} aria-haspopup="menu" aria-label="Сэтгэгдэлд реакц сонгох">
             <SmilePlus size={14} />

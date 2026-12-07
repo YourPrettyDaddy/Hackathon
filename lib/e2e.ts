@@ -125,7 +125,8 @@ export function openChatKey(encKey: string, pubOf: (userId: number) => string | 
   if (!k) {
     k = (async () => {
       const w = JSON.parse(encKey);
-      const pub = pubOf(w.by);
+      // `pub` is set when the wrapper later reset their password (their key pair changed): use the key they wrapped with.
+      const pub = w.pub ?? pubOf(w.by);
       if (!pub) throw new Error("missing key");
       const raw = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(w.iv) }, await pairKey(pub), unb64(w.ct)));
       return { key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]), raw: b64(raw) };

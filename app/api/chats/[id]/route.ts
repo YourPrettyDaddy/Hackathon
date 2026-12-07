@@ -1,5 +1,6 @@
 import { areFriends, db } from "@/lib/db";
 import { bad, id, route } from "@/lib/api";
+import { setTyping, typingIn } from "@/lib/typing";
 
 function member(chatId: number, userId: number) {
   const chat = db
@@ -13,12 +14,13 @@ const B64 = /^[A-Za-z0-9+/=]+$/;
 /** Encrypted messages of a chat (ciphertext only). Marks them read. */
 export const GET = route<{ id: string }>(({ user, params }) => {
   const chat = member(id(params.id), user.id);
+  const { cleared_before } = db.prepare("SELECT cleared_before FROM chat_members WHERE chat_id = ? AND user_id = ?").get(chat.id, user.id) as { cleared_before: number };
   const messages = db
-    .prepare("SELECT id, sender_id, iv, ct, created_at FROM (SELECT * FROM chat_messages WHERE chat_id = ? ORDER BY id DESC LIMIT 300) ORDER BY id")
-    .all(chat.id) as { id: number }[];
+    .prepare("SELECT id, sender_id, iv, ct, created_at FROM (SELECT * FROM chat_messages WHERE chat_id = ? AND id > ? ORDER BY id DESC LIMIT 300) ORDER BY id")
+    .all(chat.id, cleared_before) as { id: number }[];
   const last = messages.at(-1)?.id ?? 0;
   db.prepare("UPDATE chat_members SET last_read = MAX(last_read, ?) WHERE chat_id = ? AND user_id = ?").run(last, chat.id, user.id);
-  return { messages };
+  return { messages, typing: typingIn(chat.id, user.id) };
 });
 
 export const POST = route<{ id: string }>(({ user, params, body }) => {
@@ -27,6 +29,7 @@ export const POST = route<{ id: string }>(({ user, params, body }) => {
   if (typeof iv !== "string" || typeof ct !== "string" || !B64.test(iv) || !B64.test(ct) || iv.length > 32 || ct.length > 12_000)
     bad("Мессеж буруу байна.");
   const info = db.prepare("INSERT INTO chat_messages (chat_id, sender_id, iv, ct) VALUES (?,?,?,?)").run(chat.id, user.id, iv, ct);
+  setTyping(chat.id, user.id, false);
   db.prepare("UPDATE chats SET updated_at = datetime('now') WHERE id = ?").run(chat.id);
   return { id: Number(info.lastInsertRowid) };
 });
@@ -59,19 +62,26 @@ export const PUT = route<{ id: string }>(({ user, params, body }) => {
 });
 
 /**
- * scope "history": wipe every message of the chat for all members.
- * scope "message": delete one of your own messages.
- * scope "leave":   leave the chat (it is removed once empty, or immediately for a direct chat).
+ * Everything here affects only the caller — the other members keep their chat and history.
+ * scope "history": clear the history for me.
+ * scope "message": unsend one of my own messages.
+ * scope "leave":   group → leave it (removed once empty); direct chat → delete it from my list and clear
+ *                  my history; it comes back if the other person writes again.
  */
 export const DELETE = route<{ id: string }>(({ user, params, body }) => {
   const chat = member(id(params.id), user.id);
   if (body.scope === "message") {
     db.prepare("DELETE FROM chat_messages WHERE id = ? AND chat_id = ? AND sender_id = ?").run(id(body.messageId), chat.id, user.id);
-  } else if (body.scope === "leave") {
+  } else if (body.scope === "leave" && chat.is_group) {
     db.prepare("DELETE FROM chat_members WHERE chat_id = ? AND user_id = ?").run(chat.id, user.id);
     const left = (db.prepare("SELECT COUNT(*) AS n FROM chat_members WHERE chat_id = ?").get(chat.id) as { n: number }).n;
-    if (!chat.is_group || left === 0) db.prepare("DELETE FROM chats WHERE id = ?").run(chat.id);
+    if (left === 0) db.prepare("DELETE FROM chats WHERE id = ?").run(chat.id);
   } else {
-    db.prepare("DELETE FROM chat_messages WHERE chat_id = ?").run(chat.id);
+    const last = (db.prepare("SELECT COALESCE(MAX(id), 0) AS n FROM chat_messages WHERE chat_id = ?").get(chat.id) as { n: number }).n;
+    db.prepare("UPDATE chat_members SET cleared_before = ?, last_read = MAX(last_read, ?), hidden = ? WHERE chat_id = ? AND user_id = ?")
+      .run(last, last, body.scope === "leave" ? 1 : 0, chat.id, user.id);
+    // Nobody can see these messages any more → drop them for real.
+    const keep = (db.prepare("SELECT COALESCE(MIN(cleared_before), 0) AS n FROM chat_members WHERE chat_id = ?").get(chat.id) as { n: number }).n;
+    db.prepare("DELETE FROM chat_messages WHERE chat_id = ? AND id <= ?").run(chat.id, keep);
   }
 });

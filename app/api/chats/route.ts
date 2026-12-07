@@ -5,10 +5,12 @@ export const GET = route(({ user }) => {
   const chats = db
     .prepare(
       `SELECT c.id, c.is_group, c.name, c.created_by, cm.enc_key, cm.last_read,
-              (SELECT MAX(id) FROM chat_messages m WHERE m.chat_id = c.id) AS last_id,
-              (SELECT created_at FROM chat_messages m WHERE m.chat_id = c.id ORDER BY id DESC LIMIT 1) AS last_at,
-              (SELECT COUNT(*) FROM chat_messages m WHERE m.chat_id = c.id AND m.id > cm.last_read AND m.sender_id <> @me) AS unread
+              (SELECT MAX(id) FROM chat_messages m WHERE m.chat_id = c.id AND m.id > cm.cleared_before) AS last_id,
+              (SELECT created_at FROM chat_messages m WHERE m.chat_id = c.id AND m.id > cm.cleared_before ORDER BY id DESC LIMIT 1) AS last_at,
+              (SELECT COUNT(*) FROM chat_messages m WHERE m.chat_id = c.id AND m.id > MAX(cm.last_read, cm.cleared_before) AND m.sender_id <> @me) AS unread
        FROM chats c JOIN chat_members cm ON cm.chat_id = c.id AND cm.user_id = @me
+       -- A chat I deleted stays out of my list until someone writes a new message in it.
+       WHERE cm.hidden = 0 OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = c.id AND m.id > cm.cleared_before)
        ORDER BY COALESCE(last_id, 0) DESC, c.id DESC`
     )
     .all({ me: user.id }) as { id: number }[];
@@ -40,7 +42,11 @@ export const POST = route(({ user, body }) => {
          AND EXISTS (SELECT 1 FROM chat_members WHERE chat_id = c.id AND user_id = ?)`
       )
       .get(user.id, others[0]) as { id: number } | undefined;
-    if (existing) return { id: existing.id };
+    if (existing) {
+      // Re-opening a direct chat I had deleted brings it back to my list (history stays cleared for me).
+      db.prepare("UPDATE chat_members SET hidden = 0 WHERE chat_id = ? AND user_id = ?").run(existing.id, user.id);
+      return { id: existing.id };
+    }
   }
   const all = [user.id, ...others];
   const keys = body.keys as Record<string, unknown>;

@@ -111,6 +111,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
               {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
+          {!isRegister && !fieldErr("password") && <Link href="/reset" className="help forgot-link">Нууц үгээ мартсан уу?</Link>}
           {isRegister && !fieldErr("password") && <span className="help">Хамгийн багадаа 8 тэмдэгт. Чатын шифрлэлтийн түлхүүр энэ нууц үгээр хамгаалагдана.</span>}
           {fieldErr("password") && <span className="error-text" role="alert">{fieldErr("password")}</span>}
         </div>

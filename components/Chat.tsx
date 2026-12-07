@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowUp, Check, Copy, FileText, GraduationCap, ListChecks, RotateCcw, Square, Calculator } from "lucide-react";
 import Loader from "./Loader";
-import Markdown from "./Markdown";
+import TypedMarkdown from "./TypedMarkdown";
 
 type Msg = { id: string; role: "user" | "assistant"; content: string; error?: string; pending?: boolean };
 
@@ -176,7 +176,7 @@ export default function Chat({ username, initial }: { username: string; initial:
                       {m.pending ? (
                         <div className="loader-inline"><Loader size={64} label="Хариулт бичиж байна…" /></div>
                       ) : (
-                        m.content && <Markdown>{m.content}</Markdown>
+                        m.content && <TypedMarkdown text={m.content} live={streaming && m === messages[messages.length - 1]} />
                       )}
                       {m.error && (
                         <div className="alert alert-error msg-error" role="alert">
