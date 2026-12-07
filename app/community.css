@@ -130,20 +130,3 @@
   .dept-hero { flex-direction: column; align-items: flex-start; }
 }
 
-/* Night mode */
-@media screen {
-  [data-theme="night"] .dept-card { box-shadow: inset 0 0 0 1px var(--border); }
-  [data-theme="night"] .dept-card:hover { box-shadow: inset 0 0 0 1px hsl(var(--hue) 90% 65% / 0.5), 0 0 28px -8px hsl(var(--hue) 90% 60% / 0.55); }
-  [data-theme="night"] .dept-banner, [data-theme="night"] .dept-hero {
-    background:
-      radial-gradient(400px 200px at 0% 0%, hsl(var(--hue) 95% 60% / 0.45), transparent 70%),
-      linear-gradient(120deg, hsl(var(--hue) 70% 22%), hsl(calc(var(--hue) + 40) 60% 18%));
-    box-shadow: inset 0 0 0 1px hsl(var(--hue) 90% 65% / 0.3);
-  }
-  [data-theme="night"] .dept-emblem { color: hsl(var(--hue) 95% 75%); box-shadow: 0 0 0 3px var(--surface), 0 0 18px -4px hsl(var(--hue) 95% 60% / 0.8); }
-  [data-theme="night"] .dept-mine { background: rgb(6 10 28 / 0.7); color: hsl(var(--hue) 95% 80%); }
-  [data-theme="night"] .mode-chip[data-mode="approved"] { background: var(--gold-bg); color: var(--gold); }
-  [data-theme="night"] .dept-hero .mode-chip { background: rgb(6 10 28 / 0.6); }
-  [data-theme="night"] .post-place { box-shadow: inset 0 0 0 1px rgb(var(--neon) / 0.25); }
-  [data-theme="night"] .mini-search input { background: var(--surface-2); }
-}

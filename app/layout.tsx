@@ -6,8 +6,6 @@ import "./theme.css";
 import "./skills.css";
 import "./games.css";
 import "./community.css";
-import "./night.css";
-import { THEME_SCRIPT } from "@/lib/theme";
 
 const inter = Inter({ subsets: ["latin", "cyrillic", "cyrillic-ext"], variable: "--font-inter", display: "swap" });
 
@@ -20,11 +18,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // The theme script sets data-theme before React loads, so the server's <html> differs on purpose.
-    <html lang="mn" className={inter.variable} data-theme="day" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-      </head>
+    <html lang="mn" className={inter.variable}>
       <body>{children}</body>
     </html>
   );

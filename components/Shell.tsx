@@ -11,7 +11,6 @@ import Avatar from "./Avatar";
 import FramedAvatar from "./Frame";
 import LottieArt from "./LottieArt";
 import Rightbar from "./Rightbar";
-import ThemeToggle from "./ThemeToggle";
 import { api, timeAgo, type PublicUser } from "@/lib/client";
 import { forgetIdentity } from "@/lib/e2e";
 
@@ -123,7 +122,6 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
           <SearchBox />
         </div>
         <div className="tb-side tb-actions" ref={actionsRef}>
-          <ThemeToggle />
           <button className="icon-btn round" onClick={toggleBell} aria-label={`Мэдэгдэл${notes.unread ? ` (${notes.unread} шинэ)` : ""}`} aria-expanded={panel === "bell"}>
             <Bell size={19} />
             {notes.unread > 0 && <span className="dot" aria-hidden="true" />}
