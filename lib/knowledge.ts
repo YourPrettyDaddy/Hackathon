@@ -24,7 +24,8 @@ export type KnowledgeDoc = {
 
 const DIR = path.join(process.cwd(), "knowledge");
 
-function parse(slug: string, raw: string, origin: KnowledgeDoc["origin"]): KnowledgeDoc {
+function parse(slug: string, file: string, origin: KnowledgeDoc["origin"]): KnowledgeDoc {
+  const raw = file.replace(/\r\n?/g, "\n"); // Windows checkouts have CRLF line endings
   const meta: Record<string, string> = {};
   let body = raw;
   const m = raw.match(/^---\n([\s\S]*?)\n---\n?/);

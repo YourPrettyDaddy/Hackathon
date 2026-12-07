@@ -91,6 +91,31 @@ if (!advice.mine.length) {
     await call("temuulen", "/api/advice", "POST", { action: "request", mentorId: teacherId, course: "MAT115 Математик", date: soon, start: "14:30", topic: "Интегралын бодлогууд ойлгомжгүй байна, явцын шалгалтын өмнө асуумаар байна." });
 }
 
+// Community: example departments (names are demo data — replace with the real ones). Posts are [author, text].
+const DEPARTMENTS = [
+  { name: "Мэдээллийн технологийн тэнхим", short: "МТ", hue: 222, post_mode: "open", description: "Мэдээллийн систем, програм хангамж, өгөгдлийн шинжилгээ.",
+    posts: [
+      ["teacher", "Энэ улирлын бие даалтын хамгаалалт 12-р сарын 20-нд 3-р байрны 305 тоот өрөөнд болно."],
+      ["saraa", "Өгөгдлийн сангийн хичээлийн ER диаграмыг хэн ямар хэрэгслээр зурж байна? Би draw.io ашиглаж байна."],
+      ["bilguun", "Хакатоны багт frontend хийх хүн хайж байна. React мэддэг бол бичээрэй!"],
+    ] },
+  { name: "Нягтлан бодох бүртгэлийн тэнхим", short: "НББ", hue: 152, post_mode: "open", description: "Санхүүгийн болон удирдлагын бүртгэл, аудит, татвар.",
+    posts: [["saraa", "Татварын хичээлийн дасгалын хариуг хамтдаа шалгах хүн байна уу?"]] },
+  { name: "Санхүүгийн тэнхим", short: "САН", hue: 28, post_mode: "open", description: "Корпорацийн санхүү, банк, хөрөнгө оруулалт, даатгал.", posts: [] },
+  { name: "Эдийн засгийн тэнхим", short: "ЭЗ", hue: 262, post_mode: "approved", description: "Тэнхимийн албан зарлал, хуваарь, тэтгэлгийн мэдээ. Багш нар болон зөвшөөрөгдсөн хүмүүс бичнэ.",
+    posts: [["teacher", "Эконометрикийн семинар энэ баасан гарагт 15:00 цагт 2-р байрны 210 тоотод болно."]] },
+  { name: "Маркетинг, менежментийн тэнхим", short: "ММ", hue: 340, post_mode: "open", description: "Маркетинг, бизнесийн удирдлага, хүний нөөц.", posts: [] },
+];
+const existing = (await call("teacher", "/api/community")).departments;
+for (const d of DEPARTMENTS) {
+  const found = existing.find((e) => e.name === d.name);
+  if (found?.posts) continue;
+  const deptId = found?.id ?? (await call("teacher", "/api/community", "POST", d)).id;
+  if (found) await call("teacher", `/api/community/departments/${deptId}`, "PATCH", { ...d, hue: found.hue });
+  for (const [who, content] of d.posts) await call(who, "/api/feed", "POST", { departmentId: deptId, content });
+  if (d.post_mode === "approved") await call("nomin", `/api/community/departments/${deptId}`, "POST", { action: "ask" }); // a pending request for the demo
+}
+
 // Feed.
 if ((await call("temuulen", "/api/feed")).posts.length < 3) {
   await call("saraa", "/api/feed", "POST", { content: "Номын сангийн 3 давхарт MAT115-ын шалгалтын бэлтгэл хийж байна. Нэгдэх хүн байна уу?" });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Bookmark, CalendarDays, Check, GraduationCap, ImagePlus, ListFilter, Megaphone, MessageCircle, Newspaper, SearchX, SendHorizontal, SmilePlus, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
+import { Bookmark, Building2, CalendarDays, Check, GraduationCap, ImagePlus, ListFilter, Megaphone, MessageCircle, Newspaper, SearchX, SendHorizontal, SmilePlus, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
 import Avatar from "./Avatar";
 import Loader from "./Loader";
 import { api, resizeImage, sqlDate, timeAgo, WEEKDAYS, ymd, type PublicUser } from "@/lib/client";
@@ -11,9 +11,10 @@ type Comment = {
   id: number; user_id: number; username: string; avatar: string; content: string; created_at: string;
   reactions: Record<string, number>; myReaction: string | null;
 };
-type Post = {
+export type Post = {
   id: number; content: string; image: string; created_at: string; mine: boolean; saved: boolean;
   cohort: { id: number; name: string } | null;
+  department: { id: number; name: string; short: string } | null;
   mentions: { id: number; username: string }[];
   author: PublicUser;
   reactions: Record<string, number>;
@@ -313,8 +314,9 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
   );
 }
 
-function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: () => void }) {
-  const [showComments, setShowComments] = useState(false);
+/** `onModerate`: a teacher removing someone else's post (in a department). */
+export function PostCard({ post, me, reload, onModerate }: { post: Post; me: PublicUser; reload: () => void; onModerate?: () => void }) {
+  const [showComments, setShowComments] = useState(post.comments.length > 0 && post.comments.length <= 2);
   const [comment, setComment] = useState("");
   const [mine, setMine] = useState(post.myReaction);
   const [counts, setCounts] = useState(post.reactions);
@@ -421,15 +423,22 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
             {post.cohort && <> · {post.cohort.name}</>}
           </div>
         </div>
-        {post.mine && (confirming ? (
+        {post.mine ? (confirming ? (
           <span className="post-confirm">
             <button className="btn btn-danger small" onClick={remove}>Устгах</button>
             <button className="btn btn-ghost small" onClick={() => setConfirming(false)}>Болих</button>
           </span>
         ) : (
           <button className="icon-btn round post-menu" onClick={() => setConfirming(true)} aria-label="Нийтлэл устгах" title="Устгах"><Trash2 size={16} /></button>
-        ))}
+        )) : onModerate ? (
+          <button className="icon-btn round post-menu" onClick={onModerate} aria-label="Нийтлэлийг хасах (багш)" title="Хасах (багш)"><Trash2 size={16} /></button>
+        ) : null}
       </header>
+      {post.department && (
+        <Link href={`/community/${post.department.id}`} className="post-place">
+          <Building2 size={13} aria-hidden="true" /> {post.department.name}
+        </Link>
+      )}
 
       {post.content && (
         <>
