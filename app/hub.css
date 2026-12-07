@@ -479,3 +479,15 @@ img.avatar { display: block; }
 .feed-filters .utabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .feed-filters .utabs button { flex: none; }
 .feed-filters .filter-wrap { flex: none; }
+.composer-row textarea { scrollbar-width: none; }
+.composer-row textarea::-webkit-scrollbar { display: none; }
+@media (max-width: 640px) {
+  /* One-line placeholder in the one-line post box (it wrapped and got cut off). */
+  .composer-row textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* All four tabs visible: tabs share the full row, the filter moves to its own line. */
+  .feed-filters { flex-wrap: wrap; row-gap: 8px; }
+  .feed-filters .utabs { flex: 1 1 100%; overflow: visible; }
+  .feed-filters .utabs button { flex: 1 1 0; justify-content: center; padding: 10px 4px; white-space: nowrap; }
+  .feed-filters .filter-wrap { margin-left: auto; }
+  .feed-filters .filter-btn { margin-bottom: 0; }
+}
