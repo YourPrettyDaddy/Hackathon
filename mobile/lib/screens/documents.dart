@@ -8,7 +8,6 @@ import 'package:share_plus/share_plus.dart';
 import '../api.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'common.dart';
 
 /// My documents. Editing stays on the web; here a document is downloaded as the same .docx the
 /// web's «Word татах» makes (built on the server), then opened or shared.
@@ -111,48 +110,57 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: hubAppBar(context, 'Баримт бичиг'),
+      appBar: AppBar(title: const Text('Баримт бичиг')),
       body: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.all(12), children: [
+        child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
           Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: Hub.accentSoft, borderRadius: BorderRadius.circular(12)),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: Hub.lavS, borderRadius: BorderRadius.circular(22)),
             child: const Row(children: [
-              Icon(Icons.info_outline, color: Hub.accent, size: 20),
+              Icon(Icons.edit_note_rounded, color: Hub.navy, size: 24),
               SizedBox(width: 10),
               Expanded(child: Text('Баримтаа вэб дээр бөглөж, засна. Энд ЭША стандартын Word файлаар нь татаж, нээж, хуваалцана.', style: TextStyle(color: Hub.ink2, fontSize: 13.5))),
             ]),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           if (_loading || _error != null || _docs.isEmpty)
             Status(loading: _loading, error: _error, empty: 'Баримт алга. Вэб дээр загвараас баримт үүсгээрэй.', onRetry: _load, icon: Icons.description_outlined)
           else
             for (final d in _docs)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Builder(
-                    builder: (tile) => ListTile(
-                      contentPadding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-                      onTap: _busyId == null ? () => _menu(d, tile) : null,
-                      leading: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(color: _eshaTemplates.contains(d['template']) ? Hub.sky : Hub.peach, borderRadius: BorderRadius.circular(10)),
-                        child: Icon(_eshaTemplates.contains(d['template']) ? Icons.article_outlined : Icons.assignment_outlined,
-                            color: _eshaTemplates.contains(d['template']) ? Hub.blue : Hub.amber),
+              Builder(builder: (tile) {
+                final esha = _eshaTemplates.contains(d['template']);
+                return InkWell(
+                  onTap: _busyId == null ? () => _menu(d, tile) : null,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Hub.line))),
+                    child: Row(children: [
+                      Container(
+                        width: 50,
+                        height: 50,
+                        decoration: BoxDecoration(color: esha ? Hub.lav : Hub.pink, borderRadius: BorderRadius.circular(16)),
+                        child: Icon(esha ? Icons.article_outlined : Icons.assignment_outlined, color: Hub.ink),
                       ),
-                      title: Text(d['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text('${_eshaTemplates.contains(d['template']) ? 'ЭША тайлан' : 'Өргөдөл, хүсэлт'} · ${ago(d['updated_at'])}'),
-                      trailing: _busyId == d['id']
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(d['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                          const SizedBox(height: 4),
+                          Row(children: [
+                            esha ? const Pill.lav('ЭША тайлан') : const Pill.pink('Өргөдөл'),
+                            const SizedBox(width: 6),
+                            Text(ago(d['updated_at']), style: const TextStyle(color: Hub.mute, fontSize: 12.5)),
+                          ]),
+                        ]),
+                      ),
+                      _busyId == d['id']
                           ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
-                          : IconButton(tooltip: 'Татах / хуваалцах', icon: const Icon(Icons.download_outlined), onPressed: _busyId == null ? () => _act(d, 'share', null) : null),
-                    ),
+                          : SoftButton(label: '', icon: Icons.download_rounded, onTap: _busyId == null ? () => _act(d, 'share', null) : null),
+                    ]),
                   ),
-                ),
-              ),
+                );
+              }),
         ]),
       ),
     );
