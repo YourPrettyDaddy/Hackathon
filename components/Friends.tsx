@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, GraduationCap, Mail, MessageCircle, Phone, Search, UserMinus, UserPlus, X } from "lucide-react";
 import Avatar from "./Avatar";
 import { api, type PublicUser } from "@/lib/client";
+import { useSuccessToast } from "@/lib/toast";
 
 type Person = PublicUser & { friendship_id?: number; email?: string; phone?: string };
 type Data = { friends: Person[]; incoming: Person[]; outgoing: Person[] };
@@ -23,6 +24,7 @@ export default function Friends({ me }: { me: Person }) {
   const [search, setSearch] = useState("");
   const [code, setCode] = useState(params.get("code")?.toUpperCase() ?? "");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  useSuccessToast(status, () => setStatus(null));
   const [profile, setProfile] = useState<Person | null>(null);
   const [arrived, setArrived] = useState(false);
 
@@ -76,7 +78,7 @@ export default function Friends({ me }: { me: Person }) {
             <button className="btn btn-primary" disabled={!code.trim()}><UserPlus size={16} /> Найз нэмэх</button>
           </form>
         </header>
-        {status && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"}>{status.text}</div>}
+        {status && !status.ok && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"}>{status.text}</div>}
 
         {data && (data.incoming.length > 0 || data.outgoing.length > 0) && !term && (
           <section aria-labelledby="fr-req">

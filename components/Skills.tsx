@@ -7,6 +7,7 @@ import { Award, Check, Clock, ExternalLink, FolderGit2, MessageCircle, Plus, Rot
 import Avatar from "./Avatar";
 import Loader from "./Loader";
 import { api, type PublicUser } from "@/lib/client";
+import { useSuccessToast } from "@/lib/toast";
 
 type Skill = { id: number; name: string; level: number };
 type JoinRequest = { id: number; role: string; status: "pending" | "accepted"; person_id: number; username: string; student_code: string | null; avatar: string };
@@ -50,6 +51,7 @@ export default function Skills({ me }: { me: PublicUser }) {
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState<Modal>(null);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  useSuccessToast(status, () => setStatus(null));
   // The page is split into tabs; the choice lives in ?tab= so links and refresh keep it.
   const [tab, setTabState] = useState<SkillTab>("me");
   useEffect(() => {
@@ -126,7 +128,7 @@ export default function Skills({ me }: { me: PublicUser }) {
           <h1>Ур чадвар</h1>
           <p>Эзэмшсэн ур чадвар, хийсэн төслөө бүртгэж, ижил сонирхолтой оюутнуудтай холбогдоорой.</p>
         </header>
-        {status && (
+        {status && !status.ok && (
           <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"}>
             <span style={{ flex: 1 }}>{status.text}</span>
             <button className="icon-btn" onClick={() => setStatus(null)} aria-label="Хаах"><X size={15} /></button>

@@ -6,6 +6,7 @@ import { dayLabel, MAX_WEEKS, SLOT_LENGTHS } from "@/lib/advice-slots";
 import Avatar from "./Avatar";
 import Loader from "./Loader";
 import { api, ymd, type PublicUser } from "@/lib/client";
+import { useSuccessToast } from "@/lib/toast";
 
 type Slot = { id: number; date: string; start_time: string; end_time: string };
 type MySlot = Slot & { request_id: number | null; request_status: "pending" | "accepted" | null; booked_by: string | null };
@@ -22,6 +23,7 @@ export default function Advice() {
   const [data, setData] = useState<Data | null>(null);
   const [who, setWho] = useState<"" | "teacher" | "student">("");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  useSuccessToast(status, () => setStatus(null));
 
   const load = useCallback(() => api<Data>("/api/advice").then(setData).catch((e) => setStatus({ ok: false, text: e.message })), []);
   useEffect(() => {
@@ -51,7 +53,7 @@ export default function Advice() {
           <h1>Зөвлөгөө</h1>
           <p>ISMD-ийн багш нар болон ментор оюутнуудаас хичээлийнхээ талаар зөвлөгөө авах цаг товлоорой.</p>
         </header>
-        {status && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"}>{status.text}</div>}
+        {status && !status.ok && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"}>{status.text}</div>}
 
         {data.incoming.length > 0 && (
           <section aria-labelledby="ad-in">

@@ -6,6 +6,7 @@ import { api, WEEKDAYS, ymd } from "@/lib/client";
 import InfosysPanel from "./InfosysPanel";
 import { classOnDate } from "@/lib/infosys-map";
 import { exportCalendar, parseScheduleWorkbook } from "@/lib/schedule-xlsx";
+import { useSuccessToast } from "@/lib/toast";
 
 type ClassRow = { id: number; title: string; code: string; kind: string; weekday: number; start_time: string; end_time: string; room: string; teacher: string; valid_from?: string | null; valid_to?: string | null };
 type EventRow = { id: number; exam_id: number | null; title: string; kind: string; date: string; start_time: string; end_time: string; location: string; note: string };
@@ -23,6 +24,7 @@ export default function Calendar() {
   const [scheduleRows, setScheduleRows] = useState(0);
   const [form, setForm] = useState<"" | "event" | "class">("");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  useSuccessToast(status, () => setStatus(null));
   const [busy, setBusy] = useState("");
   const [showInfosys, setShowInfosys] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -169,7 +171,7 @@ export default function Calendar() {
           </div>
         </header>
 
-        {status && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"} style={{ marginBottom: 16 }}>{status.text}</div>}
+        {status && !status.ok && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"} style={{ marginBottom: 16 }}>{status.text}</div>}
 
         {showInfosys && <InfosysPanel onImported={load} />}
 

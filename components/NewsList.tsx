@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { api } from "@/lib/client";
+import { useSuccessToast } from "@/lib/toast";
 
 type Item = { id: number; title: string; abstract: string; category: string; department: string; published_at: string };
 type Status = { count: number; lastSync: string | null; lastError: string | null };
@@ -18,6 +19,7 @@ export default function NewsList() {
   const [bodies, setBodies] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useSuccessToast(msg, () => setMsg(null));
 
   const load = useCallback(() => {
     api<Page>(`/api/news?page=${page}${query ? `&q=${encodeURIComponent(query)}` : ""}`).then(setData).catch((e) => setMsg({ ok: false, text: e.message }));
@@ -68,7 +70,7 @@ export default function NewsList() {
       <p className="dc-hint">
         infosys.ufe.edu.mn-ийн мэдээ, зарлал{data ? ` · ${data.status.count} мэдээ` : ""}{data?.status.lastSync ? ` · сүүлд ${data.status.lastSync.slice(0, 16)} UTC-д шинэчилсэн` : ""}. AI туслах эдгээрээс хариулж чадна.
       </p>
-      {msg && <div className={`alert ${msg.ok ? "alert-success" : "alert-error"}`} role={msg.ok ? "status" : "alert"} style={{ marginBottom: 12 }}>{msg.text}</div>}
+      {msg && !msg.ok && <div className={`alert ${msg.ok ? "alert-success" : "alert-error"}`} role={msg.ok ? "status" : "alert"} style={{ marginBottom: 12 }}>{msg.text}</div>}
       {data && data.items.length === 0 && (
         <div className="empty">{query ? `«${query}» гэсэн мэдээ олдсонгүй.` : data.status.lastError ?? "Мэдээ хараахан татагдаагүй байна. Календарь → infosys-ээр холбогдоод «Шинэчлэх»-ийг дарна уу."}</div>
       )}

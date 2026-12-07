@@ -6,6 +6,7 @@ import "./theme.css";
 import "./skills.css";
 import "./games.css";
 import "./community.css";
+import Toaster from "@/components/Toaster";
 
 const inter = Inter({ subsets: ["latin", "cyrillic", "cyrillic-ext"], variable: "--font-inter", display: "swap" });
 
@@ -19,7 +20,10 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="mn" className={inter.variable}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Toaster />
+      </body>
     </html>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Eye, EyeOff, Link2, RefreshCw, Unlink } from "lucide-react";
 import { api } from "@/lib/client";
+import { useSuccessToast } from "@/lib/toast";
 
 type Semester = { id: number; semesterName: string };
 type Status =
@@ -23,6 +24,7 @@ export default function InfosysPanel({ onImported }: { onImported: () => void })
   const [busy, setBusy] = useState<"" | "connect" | "sync" | "disconnect" | "term">("");
   const [term, setTerm] = useState({ from: "", to: "" });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useSuccessToast(msg, () => setMsg(null));
 
   useEffect(() => {
     api<Status>("/api/infosys").then(setSt).catch((e) => setMsg({ ok: false, text: e.message }));
@@ -113,7 +115,7 @@ export default function InfosysPanel({ onImported }: { onImported: () => void })
         </div>
       </div>
 
-      {msg && <div className={`alert ${msg.ok ? "alert-success" : "alert-error"}`} role={msg.ok ? "status" : "alert"} style={{ marginBottom: 16 }}>{msg.text}</div>}
+      {msg && !msg.ok && <div className={`alert ${msg.ok ? "alert-success" : "alert-error"}`} role={msg.ok ? "status" : "alert"} style={{ marginBottom: 16 }}>{msg.text}</div>}
 
       {st === null ? (
         <p className="cal-none">Уншиж байна…</p>

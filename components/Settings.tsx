@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Camera, CheckCircle2, Eye, EyeOff, KeyRound, Smile, Trash2, UserRound } from "lucide-react";
+import { AlertCircle, Camera, Eye, EyeOff, KeyRound, Smile, Trash2, UserRound } from "lucide-react";
 import Avatar from "./Avatar";
 import FramedAvatar from "./Frame";
 import { resizeImage } from "@/lib/client";
 import { rewrapIdentity } from "@/lib/e2e";
 import { FRAME_GROUPS, FRAMES } from "@/lib/frames";
+import { toast } from "@/lib/toast";
 
 type Status = { kind: "ok" | "error"; message: string; field?: string } | null;
 
@@ -73,11 +74,14 @@ function FramePicker({ user, initial, onSaved }: { user: { username: string; ava
 }
 
 function StatusLine({ status }: { status: Status }) {
-  if (!status || status.field) return <span className="status" />;
+  // Successes appear as a toast (top-right); this line only keeps errors next to the form.
+  useEffect(() => {
+    if (status?.kind === "ok" && !status.field) toast(status.message);
+  }, [status]);
+  if (!status || status.field || status.kind === "ok") return <span className="status" />;
   return (
-    <span className={`status alert ${status.kind === "ok" ? "alert-success" : "alert-error"}`} role={status.kind === "ok" ? "status" : "alert"}
-      style={{ padding: "6px 10px" }}>
-      {status.kind === "ok" ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+    <span className="status alert alert-error" role="alert" style={{ padding: "6px 10px" }}>
+      <AlertCircle size={16} />
       {status.message}
     </span>
   );
@@ -175,7 +179,6 @@ export default function Settings({
   const [counts, setCounts] = useState(stats);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [hBusy, setHBusy] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -186,12 +189,6 @@ export default function Settings({
     return () => window.removeEventListener("keydown", onKey);
   }, [confirmOpen]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
-  }, [toast]);
-
   async function deleteHistory() {
     setHBusy(true);
     const { ok } = await call("/api/settings/history", "DELETE");
@@ -199,9 +196,9 @@ export default function Settings({
     setConfirmOpen(false);
     if (ok) {
       setCounts({ conversations: 0, messages: 0 });
-      setToast("Түүх устгагдлаа.");
+      toast("Түүх устгагдлаа.");
       router.refresh();
-    } else setToast("Устгаж чадсангүй. Дахин оролдоно уу.");
+    } else toast("Устгаж чадсангүй. Дахин оролдоно уу.", "error");
   }
 
   // Browsers lack full mn-MN month names, so format manually: "2026 оны 12-р сарын 5".
@@ -357,11 +354,6 @@ export default function Settings({
         </div>
       )}
 
-      {toast && (
-        <div className="toast" role="status" aria-live="polite">
-          <CheckCircle2 size={16} /> {toast}
-        </div>
-      )}
     </>
   );
 }

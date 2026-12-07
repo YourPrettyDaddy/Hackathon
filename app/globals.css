@@ -357,3 +357,24 @@ button { cursor: pointer; }
 }
 @keyframes caret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .typing-live .prose > :last-child::after { animation: none; } }
+
+/* ---------- Toaster (components/Toaster.tsx): top-right stack ---------- */
+.toaster { position: fixed; top: 76px; right: 20px; z-index: 95; display: grid; gap: 10px; justify-items: end; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+.toast-item {
+  pointer-events: auto; width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 12px 10px 12px 14px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--ink);
+  font-size: 14px; line-height: 1.4; box-shadow: 0 12px 32px -8px rgb(20 24 40 / 0.22), 0 2px 6px rgb(20 24 40 / 0.06);
+  animation: toast-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.toast-item > svg { flex: none; margin-top: 1px; }
+.toast-item > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-item[data-kind="success"] > svg { color: #16a34a; }
+.toast-item[data-kind="error"] > svg { color: var(--danger); }
+.toast-item[data-kind="info"] > svg { color: var(--accent); }
+.toast-item[data-leaving="true"] { animation: toast-out 260ms cubic-bezier(0.4, 0, 1, 1) both; }
+.toast-x { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -2px 0 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.toast-x:hover { background: var(--surface-2); color: var(--ink); }
+@keyframes toast-in { from { opacity: 0; transform: translateX(24px) scale(0.98); filter: blur(2px); } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(16px) scale(0.98); } }
+@media (max-width: 640px) { .toaster { top: 12px; right: 50%; transform: translateX(50%); justify-items: center; } }
+@media (prefers-reduced-motion: reduce) { .toast-item, .toast-item[data-leaving="true"] { animation-name: fade; animation-duration: 160ms; } .toast-item[data-leaving="true"] { opacity: 0; } }

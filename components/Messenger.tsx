@@ -8,6 +8,7 @@ import Loader from "./Loader";
 import { useConfirm } from "./ConfirmDialog";
 import { api, clock, type PublicUser } from "@/lib/client";
 import { decryptText, e2eAvailable, encryptText, hasIdentity, newChatKey, openChatKey, unlockIdentity, wrapChatKey } from "@/lib/e2e";
+import { useSuccessToast } from "@/lib/toast";
 
 type Member = PublicUser & { pubkey: string | null; pending?: number | boolean };
 type Friend = Member & { friendship_id: number };
@@ -218,6 +219,7 @@ function FriendsPane({ friends, reload, openDirect, createGroup, groupReq }: {
 }) {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  useSuccessToast(status, () => setStatus(null));
   const [grouping, setGrouping] = useState(false);
   // «Бүлэг үүсгэх» pressed on the Чатууд tab.
   useEffect(() => {
@@ -261,7 +263,7 @@ function FriendsPane({ friends, reload, openDirect, createGroup, groupReq }: {
           <input id="friend-code" className="input" placeholder="B26FA1315" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
           <button className="btn btn-primary" disabled={!code.trim()}><UserPlus size={16} /> Нэмэх</button>
         </div>
-        {status && <span className={status.ok ? "help" : "error-text"} role={status.ok ? "status" : "alert"}>{status.text}</span>}
+        {status && !status.ok && <span className="error-text" role="alert">{status.text}</span>}
       </form>
 
       {friends.incoming.length > 0 && (

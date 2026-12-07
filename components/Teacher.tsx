@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarPlus, Megaphone, Plus, Trash2, UserPlus, X } from "lucide-react";
 import Avatar from "./Avatar";
 import { api, type PublicUser } from "@/lib/client";
+import { useSuccessToast } from "@/lib/toast";
 
 type Exam = { id: number; title: string; date: string; start_time: string; end_time: string; location: string; note: string };
 type Cohort = { id: number; name: string; members: PublicUser[]; exams: Exam[] };
@@ -58,6 +59,7 @@ export default function Teacher() {
 function CohortCard({ cohort, reload }: { cohort: Cohort; reload: () => void }) {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  useSuccessToast(status, () => setStatus(null));
   const [examOpen, setExamOpen] = useState(false);
   const [exam, setExam] = useState({ title: "", date: "", start: "", end: "", location: "", note: "" });
   const setE = (k: keyof typeof exam) => (e: React.ChangeEvent<HTMLInputElement>) => setExam((x) => ({ ...x, [k]: e.target.value }));
@@ -85,7 +87,7 @@ function CohortCard({ cohort, reload }: { cohort: Cohort; reload: () => void }) 
           <Trash2 size={17} />
         </button>
       </div>
-      {status && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"}>{status.text}</div>}
+      {status && !status.ok && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"}>{status.text}</div>}
 
       <div className="cohort-cols">
         <div>

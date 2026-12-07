@@ -7,6 +7,7 @@ import { ArrowLeft, Code2, Eye, Info, Play, Save, Trash2 } from "lucide-react";
 import Sandbox from "./Sandbox";
 import { TEMPLATES } from "./templates";
 import { api } from "@/lib/client";
+import { useSuccessToast } from "@/lib/toast";
 
 const HUES = [222, 280, 340, 12, 28, 152, 187];
 const MAX_CODE = 200_000;
@@ -19,6 +20,7 @@ export default function GameEditor({ id }: { id: number | null }) {
   const [shown, setShown] = useState(form?.code ?? ""); // the code the preview is running
   const [run, setRun] = useState(0);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  useSuccessToast(status, () => setStatus(null));
   const [saving, setSaving] = useState(false);
   const [testScore, setTestScore] = useState<number | null>(null);
   const [view, setView] = useState<"code" | "preview">("code"); // for narrow screens
@@ -106,7 +108,7 @@ export default function GameEditor({ id }: { id: number | null }) {
           {id && form.published && <Link className="btn btn-ghost small" href={`/games?play=u${id}`}><Eye size={15} /> Нээх</Link>}
           <button className="btn btn-primary" disabled={saving}><Save size={16} /> {saving ? "Хадгалж байна…" : "Хадгалах"}</button>
         </header>
-        {status && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"}>{status.text}</div>}
+        {status && !status.ok && <div className={`alert ${status.ok ? "alert-success" : "alert-error"}`} role={status.ok ? "status" : "alert"}>{status.text}</div>}
 
         <section className="card editor-meta">
           <div className="field">

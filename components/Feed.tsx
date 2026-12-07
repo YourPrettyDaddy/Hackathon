@@ -218,7 +218,14 @@ export default function Feed({ me }: { me: PublicUser }) {
   );
 }
 
+type Tool = "photo" | "file" | "poll";
+
+/**
+ * Post composer. The feed shows a slim prompt; writing happens in a focused dialog (text, photo, file, poll,
+ * class audience + mentions for teachers). Closing keeps the draft, so nothing is lost by tapping outside.
+ */
 function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]; onPosted: () => void }) {
+  const [open, setOpen] = useState(false);
   const [content, setContent] = useState("");
   const [image, setImage] = useState("");
   const [file, setFile] = useState<{ id: number; name: string; size: number } | null>(null);
@@ -231,9 +238,59 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
   const fileRef = useRef<HTMLInputElement>(null);
   const docRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  const pending = useRef<Tool | null>(null);
   const cohort = cohorts.find((c) => c.id === cohortId);
   const pollOk = !poll || (!!content.trim() && poll.filter((o) => o.trim()).length >= 2);
   const ready = (!!content.trim() || !!image || !!file) && pollOk && !uploading;
+  const hasDraft = !!(content.trim() || image || file || poll);
+  const firstName = me.username.split(/[.\s]/).filter(Boolean).pop() || me.username;
+
+  /** Open the dialog, optionally straight into a tool (pick a photo / file, or start a poll). */
+  function start(tool?: Tool) {
+    // Pickers open synchronously inside the tap (iOS Safari blocks them a frame later).
+    if (tool === "photo") fileRef.current?.click();
+    else if (tool === "file") docRef.current?.click();
+    else if (tool === "poll" && !poll) setPoll(["", ""]);
+    pending.current = tool ?? null;
+    setOpen(true);
+  }
+  useEffect(() => {
+    if (!open) return;
+    const t = pending.current;
+    pending.current = null;
+    requestAnimationFrame(() => {
+      // Write first (for a poll the text is its question); photo/file pickers are already open.
+      const ta = taRef.current;
+      if (ta && t !== "photo" && t !== "file") { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+      autosize();
+    });
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [open, busy]);
+
+  function autosize() {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = Math.min(ta.scrollHeight, 320) + "px";
+  }
+
+  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      setImage(await resizeImage(f, 1100, 0.78));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
 
   async function pickDoc(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -256,24 +313,6 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
     }
   }
 
-  function autosize() {
-    const ta = taRef.current;
-    if (!ta) return;
-    ta.style.height = "auto";
-    ta.style.height = Math.min(ta.scrollHeight, 240) + "px";
-  }
-
-  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    e.target.value = "";
-    if (!f) return;
-    try {
-      setImage(await resizeImage(f, 1100, 0.78));
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!ready) return;
@@ -289,7 +328,7 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
       setFile(null);
       setPoll(null);
       setMentions([]);
-      requestAnimationFrame(autosize);
+      setOpen(false);
       onPosted();
     } catch (err) {
       setError((err as Error).message);
@@ -299,88 +338,128 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
   }
 
   return (
-    <form className="card composer-card" onSubmit={submit}>
-      <div className="composer-row">
-        <Avatar user={me} size={44} />
-        <label htmlFor="post-input" className="sr-only">Нийтлэл бичих</label>
-        <textarea id="post-input" ref={taRef} rows={1} maxLength={3000}
-          placeholder={poll ? "Асуултаа бичээрэй…" : cohort ? `«${cohort.name}» ангид зарлал бичих…` : "Ангийнхантайгаа юм хуваалцаарай…"}
-          value={content} onChange={(e) => { setContent(e.target.value); autosize(); }} />
-      </div>
-      {image && (
-        <div className="attach">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image} alt="Хавсаргасан зураг" />
-          <button type="button" className="icon-btn" onClick={() => setImage("")} aria-label="Зургийг хасах"><X size={16} /></button>
-        </div>
-      )}
-      {(file || uploading) && (
-        <div className="file-chip">
-          <FileText size={20} aria-hidden="true" />
-          <span><strong>{file?.name ?? "Хуулж байна…"}</strong>{file && <small>{fileSize(file.size)}</small>}</span>
-          {uploading ? <span className="spinner" aria-hidden="true" /> : (
-            <button type="button" className="icon-btn" onClick={() => setFile(null)} aria-label="Файлыг хасах"><X size={16} /></button>
-          )}
-        </div>
-      )}
-      {poll && (
-        <fieldset className="poll-edit">
-          <legend>Санал асуулгын сонголтууд</legend>
-          {poll.map((o, i) => (
-            <div key={i} className="poll-edit-row">
-              <input className="input" maxLength={100} placeholder={`Сонголт ${i + 1}`} value={o} aria-label={`Сонголт ${i + 1}`}
-                onChange={(e) => setPoll(poll.map((x, j) => (j === i ? e.target.value : x)))} />
-              {poll.length > 2 && (
-                <button type="button" className="icon-btn" onClick={() => setPoll(poll.filter((_, j) => j !== i))} aria-label={`Сонголт ${i + 1}-г хасах`}><X size={16} /></button>
-              )}
-            </div>
-          ))}
-          <div className="poll-edit-foot">
-            {poll.length < 6 && <button type="button" className="btn btn-ghost small" onClick={() => setPoll([...poll, ""])}><Plus size={15} /> Сонголт нэмэх</button>}
-            <button type="button" className="btn btn-ghost small" onClick={() => setPoll(null)}>Санал асуулга хасах</button>
-          </div>
-          {!content.trim() && <span className="help">Дээрх талбарт асуултаа бичнэ үү.</span>}
-        </fieldset>
-      )}
-      {cohort && cohort.members.length > 0 && (
-        <div className="chips" role="group" aria-label="Оюутан дурдах">
-          <span className="chips-label">Дурдах:</span>
-          {cohort.members.map((m) => {
-            const on = mentions.includes(m.id);
-            return (
-              <button type="button" key={m.id} className="chip" aria-pressed={on}
-                onClick={() => setMentions((all) => (on ? all.filter((x) => x !== m.id) : [...all, m.id]))}>
-                @{m.username}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
-      <div className="composer-actions">
-        <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
-        <button type="button" className="composer-tool" data-tone="photo" onClick={() => fileRef.current?.click()}><ImagePlus size={18} /> Зураг</button>
-        <input ref={docRef} type="file" hidden onChange={pickDoc}
-          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,.png,.jpg,.jpeg" />
-        <button type="button" className="composer-tool" data-tone="file" onClick={() => docRef.current?.click()} disabled={uploading}><Paperclip size={18} /> Файл</button>
-        <button type="button" className="composer-tool" data-tone="poll" aria-pressed={!!poll} onClick={() => setPoll(poll ? null : ["", ""])}><BarChart3 size={18} /> Санал асуулга</button>
-        {cohorts.length > 0 && (
-          <label className="composer-tool" data-tone="class">
-            <Megaphone size={18} aria-hidden="true" />
-            <span className="sr-only">Хэнд харагдах</span>
-            <select value={cohortId} onChange={(e) => { setCohortId(Number(e.target.value)); setMentions([]); }}>
-              <option value={0}>Бүх хүнд</option>
-              {cohorts.map((c) => <option key={c.id} value={c.id}>Анги: {c.name}</option>)}
-            </select>
-          </label>
-        )}
-        {ready && (
-          <button className="btn btn-primary" style={{ marginLeft: "auto" }} disabled={busy}>
-            {busy && <span className="spinner" aria-hidden="true" />} Нийтлэх
+    <>
+      <section className="card composer-card composer-prompt" aria-label="Нийтлэл бичих">
+        <div className="composer-row">
+          <Avatar user={me} size={44} />
+          <button type="button" className="composer-fake" onClick={() => start()} aria-haspopup="dialog">
+            {hasDraft ? <><span className="draft-tag">Ноорог</span> {content.trim() || "Хавсралттай нийтлэл"}</> : `Юу бодож байна, ${firstName}?`}
           </button>
-        )}
-      </div>
-    </form>
+        </div>
+        <div className="composer-actions">
+          <button type="button" className="composer-tool" data-tone="photo" onClick={() => start("photo")}><ImagePlus size={18} /> Зураг</button>
+          <button type="button" className="composer-tool" data-tone="file" onClick={() => start("file")}><Paperclip size={18} /> Файл</button>
+          <button type="button" className="composer-tool" data-tone="poll" onClick={() => start("poll")}><BarChart3 size={18} /> Санал асуулга</button>
+        </div>
+      </section>
+
+      {/* Inputs live outside the dialog so a quick-tool click can open the picker while it mounts. */}
+      <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
+      <input ref={docRef} type="file" hidden onChange={pickDoc} accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,.png,.jpg,.jpeg" />
+
+      {open && (
+        <div className="dialog-scrim post-scrim" onClick={() => !busy && setOpen(false)}>
+          <form className="dialog post-dialog" role="dialog" aria-modal="true" aria-labelledby="post-dlg-h" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+            <header className="post-dlg-head">
+              <h2 id="post-dlg-h">Нийтлэл үүсгэх</h2>
+              <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label="Хаах" disabled={busy}><X size={18} /></button>
+            </header>
+
+            <div className="post-dlg-body">
+              <div className="post-dlg-who">
+                <Avatar user={me} size={40} />
+                <span>
+                  <strong>{me.username}</strong>
+                  {cohorts.length > 0 ? (
+                    <label className="audience">
+                      <span className="sr-only">Хэнд харагдах</span>
+                      <Megaphone size={13} aria-hidden="true" />
+                      <select value={cohortId} onChange={(e) => { setCohortId(Number(e.target.value)); setMentions([]); }}>
+                        <option value={0}>Бүх хүнд</option>
+                        {cohorts.map((c) => <option key={c.id} value={c.id}>Анги: {c.name}</option>)}
+                      </select>
+                    </label>
+                  ) : (
+                    <small>Бүх хүнд харагдана</small>
+                  )}
+                </span>
+              </div>
+
+              <label htmlFor="post-input" className="sr-only">{poll ? "Асуулт" : "Нийтлэл"}</label>
+              <textarea id="post-input" ref={taRef} className="post-dlg-text" rows={3} maxLength={3000}
+                placeholder={poll ? "Асуултаа бичээрэй…" : cohort ? `«${cohort.name}» ангид зарлал бичих…` : `Юу бодож байна, ${firstName}?`}
+                value={content} onChange={(e) => { setContent(e.target.value); autosize(); }} />
+
+              {image && (
+                <div className="attach post-dlg-image">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={image} alt="Хавсаргасан зураг" />
+                  <button type="button" className="icon-btn" onClick={() => setImage("")} aria-label="Зургийг хасах"><X size={16} /></button>
+                </div>
+              )}
+
+              {(file || uploading) && (
+                <div className="file-chip">
+                  <FileText size={20} aria-hidden="true" />
+                  <span><strong>{file?.name ?? "Хуулж байна…"}</strong>{file && <small>{fileSize(file.size)}</small>}</span>
+                  {uploading ? <span className="spinner" aria-hidden="true" /> : (
+                    <button type="button" className="icon-btn" onClick={() => setFile(null)} aria-label="Файлыг хасах"><X size={16} /></button>
+                  )}
+                </div>
+              )}
+
+              {poll && (
+                <fieldset className="poll-edit">
+                  <legend><BarChart3 size={14} aria-hidden="true" /> Санал асуулга</legend>
+                  <button type="button" className="icon-btn poll-edit-x" onClick={() => setPoll(null)} aria-label="Санал асуулгыг хасах"><X size={16} /></button>
+                  {poll.map((o, i) => (
+                    <div key={i} className="poll-edit-row">
+                      <input id={`poll-opt-${i}`} className="input" maxLength={100} placeholder={`Сонголт ${i + 1}`} value={o} aria-label={`Сонголт ${i + 1}`}
+                        onChange={(e) => setPoll(poll.map((x, j) => (j === i ? e.target.value : x)))} />
+                      {poll.length > 2 && (
+                        <button type="button" className="icon-btn" onClick={() => setPoll(poll.filter((_, j) => j !== i))} aria-label={`Сонголт ${i + 1}-г хасах`}><X size={16} /></button>
+                      )}
+                    </div>
+                  ))}
+                  {poll.length < 6 && (
+                    <button type="button" className="poll-add" onClick={() => setPoll([...poll, ""])}><Plus size={15} /> Сонголт нэмэх</button>
+                  )}
+                  {!content.trim() && <span className="help">Асуултаа дээрх талбарт бичнэ.</span>}
+                </fieldset>
+              )}
+
+              {cohort && cohort.members.length > 0 && (
+                <div className="chips" role="group" aria-label="Оюутан дурдах">
+                  <span className="chips-label">Дурдах:</span>
+                  {cohort.members.map((m) => {
+                    const on = mentions.includes(m.id);
+                    return (
+                      <button type="button" key={m.id} className="chip" aria-pressed={on}
+                        onClick={() => setMentions((all) => (on ? all.filter((x) => x !== m.id) : [...all, m.id]))}>
+                        @{m.username}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {error && <div className="alert alert-error" role="alert">{error}</div>}
+            </div>
+
+            <footer className="post-dlg-foot">
+              <div className="post-dlg-tools" role="group" aria-label="Нийтлэлдээ нэмэх">
+                <span>Нийтлэлдээ нэмэх</span>
+                <button type="button" className="composer-tool icon-only" data-tone="photo" onClick={() => fileRef.current?.click()} aria-label={image ? "Зураг солих" : "Зураг нэмэх"} title="Зураг"><ImagePlus size={20} /></button>
+                <button type="button" className="composer-tool icon-only" data-tone="file" onClick={() => docRef.current?.click()} disabled={uploading} aria-label={file ? "Файл солих" : "Файл хавсаргах"} title="Файл"><Paperclip size={20} /></button>
+                <button type="button" className="composer-tool icon-only" data-tone="poll" aria-pressed={!!poll} onClick={() => setPoll(poll ? null : ["", ""])} aria-label={poll ? "Санал асуулгыг хасах" : "Санал асуулга нэмэх"} title="Санал асуулга"><BarChart3 size={20} /></button>
+              </div>
+              <button className="btn btn-primary btn-block" disabled={!ready || busy}>
+                {busy && <span className="spinner" aria-hidden="true" />} Нийтлэх
+              </button>
+            </footer>
+          </form>
+        </div>
+      )}
+    </>
   );
 }
 
