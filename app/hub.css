@@ -211,7 +211,7 @@ img.avatar { display: block; }
 .cal-form .form-grid:first-child { margin-top: 0; }
 .cal-form .form-grid .field + .field { margin-top: 0; }
 .cal-form .form-actions { margin-top: 16px; }
-.timetable { margin-top: 32px; }
+.timetable { margin-bottom: 24px; }
 .timetable > h2 { font-family: var(--font-serif); font-weight: 500; font-size: 20px; margin: 0 0 12px; }
 .tt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .tt-col h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
