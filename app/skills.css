@@ -281,3 +281,7 @@
 .ad-picked { display: flex; gap: 6px; align-items: center; margin: 4px 0 0; font-size: 13px; color: var(--accent); font-weight: 600; }
 .ad-free { display: inline-flex; gap: 4px; align-items: center; font-size: 12.5px; color: var(--success); margin-right: auto; }
 @media (max-width: 640px) { .ad-slot-day { grid-template-columns: 1fr; gap: 4px; } .ad-slot-date { padding-top: 0; } }
+/* Inside a (narrow) mentor card: date on its own line, chips wrap below. */
+.ad-slots .ad-slot-day { grid-template-columns: 1fr; gap: 4px; }
+.ad-slots .ad-slot-date { padding-top: 0; }
+.ad-slots .ad-slot { height: 30px; padding: 0 10px; font-size: 12.5px; }
