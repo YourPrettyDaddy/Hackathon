@@ -12,7 +12,7 @@ import { useSuccessToast } from "@/lib/toast";
 
 type Member = PublicUser & { pubkey: string | null; pending?: number | boolean };
 type Friend = Member & { friendship_id: number };
-type Chat = { id: number; is_group: number; name: string; created_by: number | null; enc_key: string; last_id: number | null; last_at: string | null; unread: number; members: Member[]; streak: { days: number; atRisk: boolean } | null };
+type Chat = { id: number; is_group: number; name: string; created_by: number | null; enc_key: string; last_id: number | null; last_at: string | null; unread: number; members: Member[]; wrapper: { id: number; pubkey: string } | null; streak: { days: number; atRisk: boolean } | null };
 type Msg = { id: number; sender_id: number; text: string; created_at: string };
 type Friends = { friends: Friend[]; incoming: Friend[]; outgoing: Friend[] };
 
@@ -57,7 +57,7 @@ export default function Messenger({ me }: { me: PublicUser }) {
         const tag = `${c.id}:${m.id}`;
         if (!m.pending || !m.pubkey || m.id === me.id || delivered.current.has(tag)) continue;
         delivered.current.add(tag);
-        const pubOf = (uid: number) => c.members.find((x) => x.id === uid)?.pubkey ?? undefined;
+        const pubOf = (uid: number) => memberPub(c, uid);
         openChatKey(c.enc_key, pubOf)
           .then(async ({ raw }) => api(`/api/chats/${c.id}`, "PUT", { userId: m.id, encKey: await wrapChatKey(raw, m.pubkey!, me.id) }))
           .catch(() => delivered.current.delete(tag));
@@ -355,7 +355,7 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
   const [typing, setTyping] = useState<number[]>([]);
   const lastPing = useRef(0);
 
-  const pubOf = useCallback((id: number) => chat.members.find((m) => m.id === id)?.pubkey ?? undefined, [chat.members]);
+  const pubOf = useCallback((id: number) => memberPub(chat, id), [chat]);
   const key = useCallback(() => openChatKey(chat.enc_key, pubOf), [chat.enc_key, pubOf]);
 
   const load = useCallback(async () => {
@@ -612,4 +612,9 @@ function Streak({ streak, long }: { streak: Chat["streak"]; long?: boolean }) {
       {streak.atRisk && <Hourglass size={long ? 11 : 12} aria-hidden="true" className="streak-risk" />}
     </span>
   );
+}
+
+/** Public key of whoever wrapped a chat-key copy: a current member, or the wrapper who has since left. */
+function memberPub(c: Chat, uid: number) {
+  return c.members.find((m) => m.id === uid)?.pubkey ?? (c.wrapper?.id === uid ? c.wrapper.pubkey : undefined) ?? undefined;
 }

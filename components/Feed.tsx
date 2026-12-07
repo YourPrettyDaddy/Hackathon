@@ -643,7 +643,7 @@ export function PostCard({ post, me, reload, onModerate }: { post: Post; me: Pub
           <Download size={18} aria-hidden="true" />
         </a>
       )}
-      {post.poll && <Poll postId={post.id} poll={post.poll} reload={reload} />}
+      {post.poll && <Poll postId={post.id} poll={post.poll} reload={reload} isAuthor={post.mine} />}
 
       <footer className="post-foot">
         <div className="react-group" ref={pickerRef} data-mine={!!mine}>
@@ -794,10 +794,12 @@ function CommentItem({ postId, c, reload, onReply }: { postId: number; c: Commen
 const fileSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 /** A post's poll: choose one option (tap it again to take your vote back), results as bars once you've voted. */
-function Poll({ postId, poll, reload }: { postId: number; poll: NonNullable<Post["poll"]>; reload: () => void }) {
+function Poll({ postId, poll, reload, isAuthor }: { postId: number; poll: NonNullable<Post["poll"]>; reload: () => void; isAuthor: boolean }) {
   const [view, setView] = useState(poll);
   useEffect(() => setView(poll), [poll]);
   const voted = view.mine !== null;
+  // Results show once you have voted — and always to the person who asked.
+  const showResults = voted || isAuthor;
 
   async function vote(i: number) {
     const next = view.mine === i ? null : i;
@@ -815,14 +817,14 @@ function Poll({ postId, poll, reload }: { postId: number; poll: NonNullable<Post
       {view.options.map((o, i) => {
         const pct = view.total ? Math.round((o.votes / view.total) * 100) : 0;
         return (
-          <button key={i} className="poll-opt" data-voted={voted} aria-pressed={view.mine === i} onClick={() => vote(i)}>
-            {voted && <span className="poll-bar" style={{ width: `${pct}%` }} aria-hidden="true" />}
+          <button key={i} className="poll-opt" data-voted={showResults} aria-pressed={view.mine === i} onClick={() => vote(i)}>
+            {showResults && <span className="poll-bar" style={{ width: `${pct}%` }} aria-hidden="true" />}
             <span className="poll-text">{view.mine === i && <Check size={15} aria-hidden="true" />} {o.text}</span>
-            {voted && <span className="poll-pct">{pct}%</span>}
+            {showResults && <span className="poll-pct">{pct}%</span>}
           </button>
         );
       })}
-      <small className="poll-meta">{view.total} санал{voted ? " · Дахин дарж саналаа буцаана" : " · Сонголтоо дарна уу"}</small>
+      <small className="poll-meta">{view.total} санал{isAuthor ? " · Таны санал асуулга" : ""}{voted ? " · Дахин дарж саналаа буцаана" : isAuthor ? "" : " · Сонголтоо дарна уу"}</small>
     </div>
   );
 }

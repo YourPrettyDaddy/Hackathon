@@ -2,6 +2,23 @@ import { areFriends, db, PUB } from "@/lib/db";
 import { bad, route, text } from "@/lib/api";
 import { chatStreak } from "@/lib/streak";
 
+/**
+ * My copy of a chat key was wrapped by `by`. If that person has since left the chat (or was removed), the
+ * client can't find their public key among the members — send it along, or the chat breaks with "missing key".
+ */
+const pubkeyOf = db.prepare("SELECT pubkey FROM users WHERE id = ?");
+function wrapperKey(encKey: string, members: { id: number }[]): { id: number; pubkey: string } | null {
+  if (!encKey) return null;
+  try {
+    const by = Number(JSON.parse(encKey).by);
+    if (!by || members.some((m) => m.id === by)) return null;
+    const pub = (pubkeyOf.get(by) as { pubkey: string | null } | undefined)?.pubkey;
+    return pub ? { id: by, pubkey: pub } : null;
+  } catch {
+    return null;
+  }
+}
+
 export const GET = route(({ user }) => {
   const chats = db
     .prepare(
@@ -21,8 +38,11 @@ export const GET = route(({ user }) => {
     me: user.id,
     chats: chats.map((c) => {
       const ms = members.all(c.id) as { id: number }[];
-      const isGroup = (c as { is_group?: number }).is_group;
-      return { ...c, members: ms, streak: isGroup ? null : chatStreak(c.id, ms.map((m) => m.id)) };
+      const isGroup = (c as unknown as { is_group?: number }).is_group;
+      return {
+        ...c, members: ms, streak: isGroup ? null : chatStreak(c.id, ms.map((m) => m.id)),
+        wrapper: wrapperKey((c as unknown as { enc_key: string }).enc_key, ms),
+      };
     }),
   };
 });
