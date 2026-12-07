@@ -13,9 +13,18 @@ export async function middleware(req: NextRequest) {
     if (!session) return NextResponse.json({ error: "Нэвтрэх шаардлагатай." }, { status: 401 });
     return NextResponse.next();
   }
-  if (!session && !isPublic) return NextResponse.redirect(new URL("/login", req.url));
-  if (session && isPublic) return NextResponse.redirect(new URL("/feed", req.url));
+  if (!session && !isPublic) return redirect("/login");
+  if (session && isPublic) return redirect("/feed");
   return NextResponse.next();
+}
+
+/**
+ * Relative redirect. Behind a proxy/tunnel (e.g. Cloudflare → 127.0.0.1:3010) `req.url` carries the internal
+ * host, so an absolute URL would send visitors to https://localhost:3010. A relative Location keeps whatever
+ * public address the browser is already on.
+ */
+function redirect(path: string) {
+  return new NextResponse(null, { status: 307, headers: { Location: path } });
 }
 
 export const config = {
