@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { getDoc } from "@/lib/knowledge";
 import Markdown from "@/components/Markdown";
 import AskAboutDoc from "@/components/AskAboutDoc";
@@ -25,6 +25,13 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
           <span className="doc-meta">{doc.category}</span>
           <h1>{doc.title}</h1>
           {doc.summary && <p>{doc.summary}</p>}
+          {doc.origin === "infosys" && (
+            <p className="doc-source">
+              {doc.source && <>Эх сурвалж: {doc.source}. </>}
+              {doc.sourceUrl && <a href={doc.sourceUrl} target="_blank" rel="noreferrer noopener">infosys дээрх эх хувь <ExternalLink size={13} /></a>}
+              <span> Скан хуудаснаас хуулбарласан тул эргэлзээтэй заалтыг эх хувиас нь шалгаарай.</span>
+            </p>
+          )}
         </header>
         <div className="doc-actions">
           <AskAboutDoc title={doc.title} />

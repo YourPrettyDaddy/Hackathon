@@ -236,6 +236,36 @@ function open() {
   addColumn("infosys_links", "term_from", "TEXT");
   addColumn("infosys_links", "term_to", "TEXT");
   addColumn("infosys_links", "term_semester", "INTEGER");
+
+  db.exec(`
+    -- infosys news (backinfo /news/list + /news/read), synced with a connected student's session.
+    CREATE TABLE IF NOT EXISTS news (
+      id           INTEGER PRIMARY KEY,
+      title        TEXT NOT NULL,
+      abstract     TEXT NOT NULL DEFAULT '',
+      body         TEXT NOT NULL DEFAULT '',
+      category     TEXT NOT NULL DEFAULT '',
+      department   TEXT NOT NULL DEFAULT '',
+      published_at TEXT NOT NULL DEFAULT '',
+      fetched_at   TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_news_pub ON news(published_at DESC);
+    CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+    -- Full-text index for AI retrieval: knowledge sections (kind 'doc') and news (kind 'news').
+    CREATE VIRTUAL TABLE IF NOT EXISTS kb_fts USING fts5(
+      kind UNINDEXED, ref UNINDEXED, title, heading, body,
+      tokenize = "unicode61 remove_diacritics 2"
+    );
+
+    -- Document catalog: templates a student pinned to «Түгээмэл».
+    CREATE TABLE IF NOT EXISTS doc_pins (
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      template   TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, template)
+    );
+  `);
   return db;
 }
 

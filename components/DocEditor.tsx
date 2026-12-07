@@ -115,7 +115,7 @@ const COVER_FIELDS: [keyof Cover, string][] = [
   ["date", "Огноо:"],
 ];
 
-function Editor({ id, close }: { id: number; close: () => void }) {
+export function Editor({ id, close }: { id: number; close: () => void }) {
   const [title, setTitle] = useState("");
   const [data, setData] = useState<DocData | null>(null);
   const [saved, setSaved] = useState<"saved" | "saving" | "error">("saved");

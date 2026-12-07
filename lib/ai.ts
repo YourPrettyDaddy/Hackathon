@@ -4,18 +4,27 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { knowledgeForPrompt } from "./knowledge";
+import { passagesForPrompt, searchKb } from "./kb-search";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 const MAX_HISTORY = 12; // turns sent back to the model for context
 
-export function systemPrompt(username: string, context = "") {
+export function systemPrompt(username: string, context = "", question = "") {
+  // Regulations from infosys and infosys news are too large to send whole: add the best-matching passages.
+  let retrieved = "";
+  try {
+    retrieved = question ? passagesForPrompt(searchKb(question, { limit: 8 })) : "";
+  } catch (e) {
+    console.error("[ai] retrieval", e);
+  }
   return `Чи бол "UFE Hub"-ийн AI туслах — Санхүү, эдийн засгийн их сургууль (СЭЗИС / UFE)-ийн оюутнуудад зориулсан AI туслах.
 Одоо ярилцаж буй оюутны нэр: ${username}.
 
 ҮҮРЭГ
 - Хичээлийн систем (кредит, дүн, GPA, хичээл сонголт, шалгалт, төгсөлт г.м.) болон бичмэл ажлын баримт бичгийн стандарт (ЭША формат, нүүр хуудас, хүснэгт/зураг, ном зүй APA)-ын талаар асуултад хариулна.
 - Доорх <knowledge> доторх баримтууд нь чиний гол эх сурвалж. Хариултаа эдгээрт тулгуурла.
+- <retrieved> хэсэгт тухайн асуултад хамгийн их тохирох СЭЗИС-ийн журам (infosys.ufe.edu.mn-ээс) болон infosys мэдээний хэсгүүд байна. Журмын заалт иш татахдаа журмын нэр, заалтын дугаарыг хэл. Мэдээ ашиглавал огноог нь дурд — хуучин мэдээ одоо хүчинтэй эсэхийг баталгаагүй гэж анхаарууллаа.
 
 ДҮРЭМ
 - Хэрэглэгч ямар хэлээр бичнэ, тэр хэлээр хариул (анхдагч: монгол, кирилл).
@@ -44,7 +53,11 @@ ${context}
 
 <knowledge>
 ${knowledgeForPrompt()}
-</knowledge>`;
+</knowledge>
+
+<retrieved>
+${retrieved || "(тохирох журам, мэдээ олдсонгүй)"}
+</retrieved>`;
 }
 
 /** Render prior turns + new question as a single prompt (the CLI is single-shot). */
@@ -89,7 +102,7 @@ async function* streamCli({ username, context, history, question, signal }: Para
     "--disable-slash-commands",
     "--tools", "",
     "--model", process.env.AI_MODEL || "sonnet",
-    "--system-prompt", systemPrompt(username, context),
+    "--system-prompt", systemPrompt(username, context, question),
   ];
   const child = spawn(bin, args, { cwd: NEUTRAL_CWD, stdio: ["pipe", "pipe", "pipe"], env: process.env });
   const kill = () => child.kill("SIGTERM");
@@ -150,7 +163,7 @@ async function* streamApi({ username, context, history, question, signal }: Para
       model: process.env.AI_MODEL && process.env.AI_MODEL !== "sonnet" ? process.env.AI_MODEL : "claude-sonnet-5-5",
       max_tokens: 2048,
       stream: true,
-      system: [{ type: "text", text: systemPrompt(username, context), cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: systemPrompt(username, context, question), cache_control: { type: "ephemeral" } }],
       messages: [...history.slice(-MAX_HISTORY), { role: "user", content: question }],
     }),
   });

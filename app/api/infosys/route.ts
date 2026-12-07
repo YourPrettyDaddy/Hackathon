@@ -3,6 +3,7 @@ import { ApiError, bad, route, text } from "@/lib/api";
 import { getSchedule, getSemesters, getToken, InfosysError, login, seal, unseal, type Semester } from "@/lib/infosys";
 import { slotsToClasses, type Term } from "@/lib/infosys-map";
 import { deriveTerm } from "@/lib/infosys-term";
+import { maybeSyncNews } from "@/lib/infosys-news";
 
 type Link = {
   enc_cookie: string; semesters: string; student_code: string; student_name: string; profession: string;
@@ -59,6 +60,7 @@ export const POST = route(async ({ user, body }) => {
         `INSERT INTO infosys_links (user_id, enc_cookie, semesters) VALUES (?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET enc_cookie = excluded.enc_cookie, semesters = excluded.semesters, connected_at = datetime('now')`
       ).run(user.id, seal(cookie), JSON.stringify(semesters));
+      void maybeSyncNews()?.catch(() => {}); // a fresh session can refresh the shared infosys news
       return status(user.id);
     });
   }

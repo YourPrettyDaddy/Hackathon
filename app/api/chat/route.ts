@@ -2,6 +2,7 @@ import { db, conversationMessages, latestConversation } from "@/lib/db";
 import { getCurrentUser, jsonError } from "@/lib/auth";
 import { streamAnswer } from "@/lib/ai";
 import { runActions, stripActions, studentContext } from "@/lib/agent";
+import { maybeSyncNews } from "@/lib/infosys-news";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export async function POST(req: Request) {
   db.prepare("UPDATE conversations SET updated_at = datetime('now') WHERE id = ?").run(convId);
 
   busy.add(user.id);
+  void maybeSyncNews()?.catch(() => {}); // keep infosys news fresh for retrieval (throttled)
   const ac = new AbortController();
   req.signal.addEventListener("abort", () => ac.abort(), { once: true });
   const enc = new TextEncoder();

@@ -118,6 +118,36 @@ export async function getSchedule(token: string, semesterId: number): Promise<In
   return j;
 }
 
+// ---------------------------------------------------------------- news (same bearer token)
+export type InfosysNewsSummary = {
+  id: number; title: string; abstract?: string | null; categoryName?: string | null; departmentName?: string | null;
+  insertedDate?: { date?: string } | string | null;
+};
+export type InfosysNewsPage = { page: string | number; pageCount: number; count: number; data: InfosysNewsSummary[] };
+
+async function apiGet<T>(token: string, path: string): Promise<T> {
+  const res = await call(`${API}${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
+  if (res.status === 401 || res.status === 403) throw new InfosysError("infosys холболтын хугацаа дууссан. Дахин холбогдоно уу.", "expired");
+  if (!res.ok) throw new InfosysError(`infosys хариу өгсөнгүй (HTTP ${res.status}).`, "upstream");
+  const j = (await res.json().catch(() => null)) as T | null;
+  if (!j) throw new InfosysError("infosys-ийн хариу танигдсангүй.", "upstream");
+  return j;
+}
+
+/** `GET /news/list/page/{n}` — 30 items per page, newest first. */
+export const getNewsPage = (token: string, page: number) => apiGet<InfosysNewsPage>(token, `/news/list/page/${page}`);
+
+/** `GET /news/read/{id}` — full article (HTML body). */
+export const getNewsItem = (token: string, id: number) =>
+  apiGet<{ news: InfosysNewsSummary & { body?: string | null } }>(token, `/news/read/${id}`);
+
+/** "2026-12-07 11:21:00.000000" | {date: "..."} → "2026-12-07 11:21" */
+export function newsDate(v: InfosysNewsSummary["insertedDate"]): string {
+  const s = typeof v === "string" ? v : v?.date ?? "";
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+  return m ? `${m[1]} ${m[2]}` : "";
+}
+
 // ---------------------------------------------------------------- at-rest sealing of the session cookie
 function key() {
   const s = process.env.INFOSYS_SECRET || process.env.AUTH_SECRET || "dev-only-insecure-secret-ufe-assistant";
