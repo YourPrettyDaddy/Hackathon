@@ -79,16 +79,18 @@ export function htmlToBlocks(html: string): Block[] {
     if (open && open.runs.some((r) => r.text.trim())) blocks.push(open);
     open = null;
   };
+  // nodeType numbers (3 = text, 1 = element) instead of Node/HTMLElement globals, so the server-side
+  // Word export can run this with linkedom's DOMParser.
   const walk = (node: Node, fmt: Omit<Run, "text">, type: Block["type"]) => {
-    if (node.nodeType === Node.TEXT_NODE) {
+    if (node.nodeType === 3) {
       const t = (node.textContent ?? "").replace(/\s+/g, " ");
       if (!t) return;
       open ??= { type, runs: [] };
       open.runs.push({ text: t, ...fmt });
       return;
     }
-    if (!(node instanceof HTMLElement)) return;
-    const tag = node.tagName;
+    if (node.nodeType !== 1) return;
+    const tag = (node as Element).tagName.toUpperCase();
     if (tag === "BR") return flush();
     const next = { ...fmt };
     if (tag === "B" || tag === "STRONG") next.bold = true;

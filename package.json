@@ -22,6 +22,7 @@
     "better-sqlite3": "^13.2.0",
     "docx": "^9.16.2",
     "jose": "^6.3.0",
+    "linkedom": "^0.18.15",
     "lucide-react": "^1.88.0",
     "next": "^15.5.29",
     "react": "^19.3.1",

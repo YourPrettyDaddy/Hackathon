@@ -12,7 +12,25 @@ function paperHtml(html: string) {
   return html.replace(/<span class="f-blank">[\s\S]*?<\/span>/g, "....................");
 }
 
+export const formFileName = (title: string) => `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "ergodol"}.docx`;
+
 export async function exportFormDocx(title: string, html: string) {
+  const { doc, Packer } = await buildFormDocx(title, html);
+  const blob = await Packer.toBlob(doc);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = formFileName(title);
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+/** Server (mobile app download): the same file as bytes. Needs a DOMParser global, see /api/docs/export. */
+export async function formDocxBuffer(title: string, html: string) {
+  const { doc, Packer } = await buildFormDocx(title, html);
+  return Packer.toBuffer(doc);
+}
+
+async function buildFormDocx(title: string, html: string) {
   const { AlignmentType, Document, Packer, Paragraph, TextRun, UnderlineType } = await import("docx");
   const root = new DOMParser().parseFromString(`<div>${paperHtml(html)}</div>`, "text/html").body.firstElementChild!;
 
@@ -37,25 +55,26 @@ export async function exportFormDocx(title: string, html: string) {
   const spacing = { before: 0, after: 120, line: 360 };
   const paragraphs: InstanceType<typeof Paragraph>[] = [];
   root.childNodes.forEach((node) => {
-    if (!(node instanceof Element)) {
+    if (node.nodeType !== 1) {
       const t = (node.textContent ?? "").trim();
       if (t) paragraphs.push(new Paragraph({ spacing, children: [new TextRun({ text: t, font: FONT, size: 24 })] }));
       return;
     }
-    const cls = node.getAttribute("class") ?? "";
+    const el = node as Element;
+    const cls = el.getAttribute("class") ?? "";
     if (cls.includes("f-to")) {
-      paragraphs.push(new Paragraph({ indent: { left: cm(8) }, spacing: { before: 0, after: 480, line: 360 }, children: runsOf(node) }));
-    } else if (cls.includes("f-title") || node.tagName === "H1") {
-      paragraphs.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 360, line: 360 }, children: runsOf(node, { bold: true }) }));
+      paragraphs.push(new Paragraph({ indent: { left: cm(8) }, spacing: { before: 0, after: 480, line: 360 }, children: runsOf(el) }));
+    } else if (cls.includes("f-title") || el.tagName.toUpperCase() === "H1") {
+      paragraphs.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 360, line: 360 }, children: runsOf(el, { bold: true }) }));
     } else if (cls.includes("f-subject")) {
-      paragraphs.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing, children: runsOf(node, { italics: true }) }));
+      paragraphs.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing, children: runsOf(el, { italics: true }) }));
     } else if (cls.includes("f-sign")) {
-      const ps = node.querySelectorAll("p");
-      (ps.length ? [...ps] : [node]).forEach((p, i) =>
+      const ps = el.querySelectorAll("p");
+      (ps.length ? [...ps] : [el]).forEach((p, i) =>
         paragraphs.push(new Paragraph({ indent: { left: cm(6.5) }, spacing: { before: i ? 0 : 600, after: 80, line: 360 }, children: runsOf(p) }))
       );
     } else {
-      paragraphs.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, indent: { firstLine: cm(1.25) }, spacing, children: runsOf(node) }));
+      paragraphs.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, indent: { firstLine: cm(1.25) }, spacing, children: runsOf(el) }));
     }
   });
 
@@ -68,12 +87,7 @@ export async function exportFormDocx(title: string, html: string) {
       children: paragraphs,
     }],
   });
-  const blob = await Packer.toBlob(doc);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "ergodol"}.docx`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return { doc, Packer };
 }
 
 /** Print / save as PDF through a clean window with only the page. */

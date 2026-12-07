@@ -7,7 +7,26 @@ const cm = (n: number) => Math.round(n * 567); // twips
 const pt = (n: number) => n * 2; // half-points
 const FONT = PAGE.font;
 
+export const docxFileName = (title: string) => `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "barimt"}.docx`;
+
+/** Browser: build the file and start the download. */
 export async function exportDocx(title: string, data: DocData) {
+  const { doc, Packer } = await buildDocx(title, data);
+  const blob = await Packer.toBlob(doc);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = docxFileName(title);
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/** Server (mobile app download): the same file as bytes. Needs a DOMParser global, see /api/docs/export. */
+export async function docxBuffer(title: string, data: DocData) {
+  const { doc, Packer } = await buildDocx(title, data);
+  return Packer.toBuffer(doc);
+}
+
+async function buildDocx(title: string, data: DocData) {
   const { AlignmentType, Document, Footer, Header, LevelFormat, NumberFormat, Packer, PageNumber, Paragraph, TableOfContents, TextRun, UnderlineType } = await import("docx");
 
   const page = {
@@ -112,11 +131,5 @@ export async function exportDocx(title: string, data: DocData) {
     },
     sections,
   });
-
-  const blob = await Packer.toBlob(doc);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "barimt"}.docx`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  return { doc, Packer };
 }

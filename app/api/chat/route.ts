@@ -9,6 +9,15 @@ export const dynamic = "force-dynamic";
 
 const busy = new Set<number>(); // one in-flight answer per user
 
+/** The current assistant thread (the web page reads it server-side; the mobile app needs it over HTTP). */
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) return jsonError("Нэвтрэх шаардлагатай.", 401);
+  const conv = latestConversation(user.id);
+  const messages = conv ? conversationMessages(conv.id) : [];
+  return Response.json({ messages: messages.map((m) => ({ id: m.id, role: m.role, content: m.content })) });
+}
+
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user) return jsonError("Нэвтрэх шаардлагатай.", 401);

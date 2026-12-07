@@ -34,6 +34,12 @@ export async function verifySession(token: string | undefined): Promise<SessionP
   }
 }
 
+/** The mobile app sends the same JWT as `Authorization: Bearer <token>` instead of the cookie. */
+export function bearerToken(authorization: string | null | undefined): string | undefined {
+  const m = /^Bearer\s+(\S+)$/i.exec(authorization ?? "");
+  return m?.[1];
+}
+
 export const cookieOptions = {
   httpOnly: true,
   sameSite: "lax" as const,
