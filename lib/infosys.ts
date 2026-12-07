@@ -61,7 +61,9 @@ async function call(url: string, init: RequestInit = {}, jar?: Jar) {
 
 // ---------------------------------------------------------------- auth
 /** Signs in with the student's infosys credentials. Returns the session cookie header (password is not kept). */
-export async function login(username: string, password: string): Promise<string> {
+export async function login(rawUsername: string, password: string): Promise<string> {
+  // Phones lower-case / auto-correct the student code; infosys expects it as printed (B26FA1331).
+  const username = /^[a-z]\d{2}[a-z]{2}\d{4}$/i.test(rawUsername.trim()) ? rawUsername.trim().toUpperCase() : rawUsername.trim();
   const jar: Jar = new Map();
   const csrfRes = await call(`${SITE}/api/auth/csrf`, {}, jar);
   const { csrfToken } = (await csrfRes.json().catch(() => ({}))) as { csrfToken?: string };
@@ -78,10 +80,34 @@ export async function login(username: string, password: string): Promise<string>
   );
   const { url } = (await res.json().catch(() => ({}))) as { url?: string };
   const session = new Map([...jar].filter(([k]) => isSessionCookie(k)));
-  if ((url && /[?&]error=/.test(url)) || !session.size) {
-    throw new InfosysError("infosys-ийн нэвтрэх нэр эсвэл нууц үг буруу байна.", "auth");
+  const reason = loginError(url);
+  if (reason !== null || !session.size) {
+    // Diagnostics only — never the password.
+    console.warn("[infosys] login failed", { status: res.status, reason, gotSession: session.size > 0, username });
+    throw new InfosysError(explainLoginError(reason ?? "", username), "auth");
   }
   return toHeader(session);
+}
+
+/** NextAuth puts the authorize() error in the callback URL: …/api/auth/error?error=Error%3A%20User%20%22x%22%20not%20found. */
+function loginError(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    const e = new URL(url).searchParams.get("error");
+    return e === null ? null : e.replace(/^Error:\s*/, "").trim();
+  } catch {
+    return /[?&]error=/.test(url) ? "" : null;
+  }
+}
+
+/** Turn infosys's (English) reason into a clear Mongolian message, keeping the original for anything unknown. */
+function explainLoginError(reason: string, username: string): string {
+  if (/not\s*found|олдсонгүй/i.test(reason))
+    return `infosys-д «${username}» нэртэй хэрэглэгч олдсонгүй. infosys-д нэвтэрдэг нэрээ (ихэвчлэн оюутны код, жишээ нь B26FA1331) яг адилхан бичнэ үү.`;
+  if (/password|нууц/i.test(reason)) return "infosys-ийн нууц үг буруу байна. 👁 товчоор бичсэнээ шалгаад дахин оролдоно уу.";
+  if (/lock|blocked|түгж/i.test(reason)) return "infosys таны эрхийг түр түгжсэн байна. Хэсэг хүлээгээд дахин оролдоно уу.";
+  if (/csrf/i.test(reason)) return "infosys-ийн нэвтрэх хуудас шинэчлэгдсэн байна. Дахин оролдоно уу.";
+  return reason ? `infosys нэвтрэлт амжилтгүй: ${reason}` : "infosys-ийн нэвтрэх нэр эсвэл нууц үг буруу байна.";
 }
 
 /** Reads the backinfo bearer token. NextAuth may roll the cookie, so the (possibly refreshed) cookie is returned too. */

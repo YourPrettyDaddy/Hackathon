@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Link2, RefreshCw, Unlink } from "lucide-react";
+import { Eye, EyeOff, Link2, RefreshCw, Unlink } from "lucide-react";
 import { api } from "@/lib/client";
 
 type Semester = { id: number; semesterName: string };
@@ -18,6 +18,7 @@ type SyncResult = Status & { semesterName: string; added: number; replaced: numb
 export default function InfosysPanel({ onImported }: { onImported: () => void }) {
   const [st, setSt] = useState<Status | null>(null);
   const [form, setForm] = useState({ username: "", password: "" });
+  const [showPw, setShowPw] = useState(false);
   const [semester, setSemester] = useState<string>("");
   const [busy, setBusy] = useState<"" | "connect" | "sync" | "disconnect" | "term">("");
   const [term, setTerm] = useState({ from: "", to: "" });
@@ -122,12 +123,20 @@ export default function InfosysPanel({ onImported }: { onImported: () => void })
             <label className="field">
               <span>Нэвтрэх нэр</span>
               <input className="input" autoComplete="username" placeholder="Оюутны код" value={form.username}
+                autoCapitalize="characters" autoCorrect="off" spellCheck={false}
                 onChange={(e) => setForm({ ...form, username: e.target.value })} required />
             </label>
             <label className="field">
               <span>Нууц үг</span>
-              <input className="input" type="password" autoComplete="current-password" value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+              <span className="input-wrap">
+                <input className="input" type={showPw ? "text" : "password"} autoComplete="current-password" value={form.password}
+                  autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+                <button type="button" className="icon-btn" onClick={() => setShowPw((v) => !v)}
+                  aria-label={showPw ? "Нууц үгийг нуух" : "Нууц үгийг харуулах"} aria-pressed={showPw}>
+                  {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </span>
             </label>
           </div>
           <div className="form-actions">
