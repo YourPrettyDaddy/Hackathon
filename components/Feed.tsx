@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Bookmark, Building2, CalendarDays, Check, GraduationCap, ImagePlus, ListFilter, Megaphone, MessageCircle, Newspaper, SearchX, SendHorizontal, SmilePlus, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
 import Avatar from "./Avatar";
+import ProfileLink from "./ProfileLink";
 import Loader from "./Loader";
 import { api, resizeImage, sqlDate, timeAgo, WEEKDAYS, ymd, type PublicUser } from "@/lib/client";
 
 type Comment = {
-  id: number; user_id: number; username: string; avatar: string; content: string; created_at: string;
+  id: number; user_id: number; parent_id: number | null; username: string; avatar: string; content: string; created_at: string;
   reactions: Record<string, number>; myReaction: string | null;
 };
 export type Post = {
@@ -318,6 +319,7 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
 export function PostCard({ post, me, reload, onModerate }: { post: Post; me: PublicUser; reload: () => void; onModerate?: () => void }) {
   const [showComments, setShowComments] = useState(post.comments.length > 0 && post.comments.length <= 2);
   const [comment, setComment] = useState("");
+  const [replyTo, setReplyTo] = useState<{ id: number; username: string } | null>(null);
   const [mine, setMine] = useState(post.myReaction);
   const [counts, setCounts] = useState(post.reactions);
   const [picker, setPicker] = useState(false);
@@ -387,9 +389,16 @@ export function PostCard({ post, me, reload, onModerate }: { post: Post; me: Pub
   async function sendComment(e: React.FormEvent) {
     e.preventDefault();
     if (!comment.trim()) return;
-    await api(`/api/feed/${post.id}`, "POST", { comment }).catch(() => {});
+    await api(`/api/feed/${post.id}`, "POST", { comment, replyTo: replyTo?.id }).catch(() => {});
     setComment("");
+    setReplyTo(null);
     reload();
+  }
+
+  /** «Хариулах» on a comment: point the box at it and focus it. */
+  function answer(c: Comment) {
+    setReplyTo({ id: c.id, username: c.username });
+    requestAnimationFrame(() => document.getElementById(`c-${post.id}`)?.focus());
   }
 
   async function remove() {
@@ -407,10 +416,10 @@ export function PostCard({ post, me, reload, onModerate }: { post: Post; me: Pub
     <article className="card post" data-mentioned={mentionsMe} onDoubleClick={onPostDoubleClick} onPointerUp={onPostTap}>
       {burst > 0 && <span key={burst} className="heart-burst" aria-hidden="true" onAnimationEnd={() => setBurst(0)}>❤️</span>}
       <header className="post-head">
-        <Avatar user={post.author} size={44} />
+        <ProfileLink id={post.author.id}><Avatar user={post.author} size={44} /></ProfileLink>
         <div className="post-who">
           <div className="post-name">
-            <strong>{post.author.username}</strong>
+            <ProfileLink id={post.author.id}><strong>{post.author.username}</strong></ProfileLink>
             <span className="tag" data-tone={kind.tone}>
               {kind.tone === "green" && <GraduationCap size={12} aria-hidden="true" />}
               {kind.tone === "blue" && <Megaphone size={12} aria-hidden="true" />}
@@ -490,11 +499,29 @@ export function PostCard({ post, me, reload, onModerate }: { post: Post; me: Pub
 
       {showComments && (
         <div className="comments">
-          {post.comments.map((c) => <CommentItem key={c.id} postId={post.id} c={c} reload={reload} />)}
+          {post.comments.filter((c) => !c.parent_id).map((c) => {
+            const replies = post.comments.filter((r) => r.parent_id === c.id);
+            return (
+              <div key={c.id} className="comment-thread">
+                <CommentItem postId={post.id} c={c} reload={reload} onReply={answer} />
+                {replies.length > 0 && (
+                  <div className="comment-replies">
+                    {replies.map((r) => <CommentItem key={r.id} postId={post.id} c={r} reload={reload} onReply={answer} />)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {replyTo && (
+            <div className="reply-banner">
+              <span><strong>{replyTo.username}</strong>-д хариулж байна</span>
+              <button type="button" className="icon-btn" onClick={() => setReplyTo(null)} aria-label="Хариултыг болих"><X size={14} /></button>
+            </div>
+          )}
           <form className="comment-form" onSubmit={sendComment}>
             <Avatar user={me} size={32} />
-            <label htmlFor={`c-${post.id}`} className="sr-only">Сэтгэгдэл бичих</label>
-            <input id={`c-${post.id}`} className="input" placeholder="Сэтгэгдэл бичих…" maxLength={1000} autoComplete="off" value={comment} onChange={(e) => setComment(e.target.value)} />
+            <label htmlFor={`c-${post.id}`} className="sr-only">{replyTo ? `${replyTo.username}-д хариулах` : "Сэтгэгдэл бичих"}</label>
+            <input id={`c-${post.id}`} className="input" placeholder={replyTo ? `${replyTo.username}-д хариулах…` : "Сэтгэгдэл бичих…"} maxLength={1000} autoComplete="off" value={comment} onChange={(e) => setComment(e.target.value)} />
             <button className="icon-btn round" disabled={!comment.trim()} aria-label="Сэтгэгдэл илгээх"><SendHorizontal size={17} /></button>
           </form>
         </div>
@@ -504,7 +531,7 @@ export function PostCard({ post, me, reload, onModerate }: { post: Post; me: Pub
 }
 
 /** One comment with its own reactions: tap «Таалагдлаа» to like, or open the picker for another reaction. */
-function CommentItem({ postId, c, reload }: { postId: number; c: Comment; reload: () => void }) {
+function CommentItem({ postId, c, reload, onReply }: { postId: number; c: Comment; reload: () => void; onReply: (c: Comment) => void }) {
   const [mine, setMine] = useState(c.myReaction);
   const [counts, setCounts] = useState(c.reactions ?? {});
   const [picker, setPicker] = useState(false);
@@ -544,10 +571,10 @@ function CommentItem({ postId, c, reload }: { postId: number; c: Comment; reload
 
   return (
     <div className="comment">
-      <Avatar user={c} size={32} />
+      <ProfileLink id={c.user_id}><Avatar user={c} size={32} /></ProfileLink>
       <div className="comment-main">
         <div className="comment-bubble">
-          <strong>{c.username}</strong>
+          <ProfileLink id={c.user_id}><strong>{c.username}</strong></ProfileLink>
           <p>{c.content}</p>
           {total > 0 && (
             <span className="comment-tally" title={used.map((r) => `${r.label}: ${counts[r.type]}`).join(", ")}>
@@ -563,6 +590,7 @@ function CommentItem({ postId, c, reload }: { postId: number; c: Comment; reload
             aria-label={mine ? `${label} — буцаах` : "Таалагдлаа"} title={mine ? label : "Таалагдлаа"}>
             {mine ? <span className="emoji" aria-hidden="true">{emojiOf(mine)}</span> : <ThumbsUp size={14} aria-hidden="true" />}
           </button>
+          <button className="comment-reply" onClick={() => onReply(c)}>Хариулах</button>
           <button className="comment-more" onClick={() => setPicker((p) => !p)} aria-expanded={picker} aria-haspopup="menu" aria-label="Сэтгэгдэлд реакц сонгох">
             <SmilePlus size={14} />
           </button>

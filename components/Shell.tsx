@@ -247,7 +247,7 @@ function SearchBox() {
           {empty && <p className="bell-empty">«{q.trim()}» гэж хайхад юу ч олдсонгүй.</p>}
           {found.users.length > 0 && <h2>Хүмүүс</h2>}
           {found.users.map((u) => (
-            <Link key={u.id} href={u.friend ? `/messages?with=${u.id}` : `/friends?code=${u.student_code ?? ""}`} className="search-row">
+            <Link key={u.id} href={`/u/${u.id}`} className="search-row">
               <Avatar user={u} size={34} />
               <span><strong>{u.username}</strong><small>{u.role === "teacher" ? "Багш" : u.student_code}</small></span>
               {u.friend ? <MessageCircle size={16} aria-hidden="true" /> : <UserPlus size={16} aria-hidden="true" />}

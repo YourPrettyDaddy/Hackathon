@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { db } from "./db";
 
 /**
  * Apply a verified password reset: new hash, every device logged out, and the chat keys made recoverable.

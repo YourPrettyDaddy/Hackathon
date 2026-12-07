@@ -33,7 +33,7 @@ export const GET = route(({ user, req }) => {
   const ids = posts.map((p) => p.id).join(","); // integers from our own query
   const reactions = db.prepare(`SELECT post_id, user_id, type FROM post_reactions WHERE post_id IN (${ids})`).all() as { post_id: number; user_id: number; type: string }[];
   const comments = db
-    .prepare(`SELECT pc.id, pc.post_id, pc.content, pc.created_at, ${PUB.replace(/u\.id/, "u.id AS user_id")} FROM post_comments pc JOIN users u ON u.id = pc.user_id WHERE pc.post_id IN (${ids}) ORDER BY pc.id`)
+    .prepare(`SELECT pc.id, pc.post_id, pc.parent_id, pc.content, pc.created_at, ${PUB.replace(/u\.id/, "u.id AS user_id")} FROM post_comments pc JOIN users u ON u.id = pc.user_id WHERE pc.post_id IN (${ids}) ORDER BY pc.id`)
     .all() as { post_id: number }[];
   const cIds = (comments as unknown as { id: number }[]).map((c) => c.id).join(",");
   const creacts = cIds

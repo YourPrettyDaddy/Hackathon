@@ -409,6 +409,8 @@ function setup(db: Db) {
   // hidden = deleted from my list until someone writes again.
   addColumn("chat_members", "cleared_before", "INTEGER NOT NULL DEFAULT 0");
   addColumn("chat_members", "hidden", "INTEGER NOT NULL DEFAULT 0");
+  // Comment replies: one level, like Facebook — a reply to a reply joins the same top-level comment.
+  addColumn("post_comments", "parent_id", "INTEGER REFERENCES post_comments(id) ON DELETE CASCADE");
   // Optional term range (YYYY-MM-DD) — a weekly class only shows on dates inside it. NULL = open-ended.
   addColumn("classes", "valid_from", "TEXT");
   addColumn("classes", "valid_to", "TEXT");

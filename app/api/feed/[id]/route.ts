@@ -49,8 +49,21 @@ export const POST = route<{ id: string }>(({ user, params, body }) => {
   }
   const comment = text(body.comment, 1000);
   if (!comment) bad("Сэтгэгдлээ бичнэ үү.");
-  db.prepare("INSERT INTO post_comments (post_id, user_id, content) VALUES (?,?,?)").run(post.id, user.id, comment);
-  if (post.user_id !== user.id) notify(post.user_id, `${user.username} таны нийтлэлд сэтгэгдэл бичлээ: ${comment.slice(0, 80)}`, "/feed");
+  // body.replyTo = the comment being answered (a top-level one or a reply in its thread).
+  let parentId: number | null = null;
+  let answered: number | null = null;
+  if (body.replyTo != null) {
+    const rc = db.prepare("SELECT id, user_id, parent_id FROM post_comments WHERE id = ? AND post_id = ?").get(id(body.replyTo), post.id) as
+      | { id: number; user_id: number; parent_id: number | null }
+      | undefined;
+    if (!rc) bad("Хариулах сэтгэгдэл олдсонгүй.", 404);
+    parentId = rc.parent_id ?? rc.id;
+    answered = rc.user_id;
+  }
+  db.prepare("INSERT INTO post_comments (post_id, user_id, content, parent_id) VALUES (?,?,?,?)").run(post.id, user.id, comment, parentId);
+  if (answered && answered !== user.id) notify(answered, `${user.username} таны сэтгэгдэлд хариулав: ${comment.slice(0, 80)}`, "/feed");
+  if (post.user_id !== user.id && post.user_id !== answered)
+    notify(post.user_id, `${user.username} таны нийтлэлд сэтгэгдэл бичлээ: ${comment.slice(0, 80)}`, "/feed");
 });
 
 export const DELETE = route<{ id: string }>(({ user, params }) => {

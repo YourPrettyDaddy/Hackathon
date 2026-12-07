@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, Check, Eraser, Lock, LogOut, MessagesSquare, Trash2, UserPlus, Users, X } from "lucide-react";
 import Avatar from "./Avatar";
+import ProfileLink from "./ProfileLink";
 import Loader from "./Loader";
 import { useConfirm } from "./ConfirmDialog";
 import { api, clock, type PublicUser } from "@/lib/client";
@@ -467,9 +468,10 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
       {dialog}
       <header className="m-head">
         <button className="icon-btn m-back" onClick={back} aria-label="Чатын жагсаалт руу буцах"><ArrowLeft size={20} /></button>
-        {chat.is_group ? <span className="avatar group-avatar" aria-hidden="true"><Users size={17} /></span> : <Avatar user={other ?? { username: "?" }} size={38} />}
+        {chat.is_group ? <span className="avatar group-avatar" aria-hidden="true"><Users size={17} /></span>
+          : other ? <ProfileLink id={other.id}><Avatar user={other} size={38} /></ProfileLink> : <Avatar user={{ username: "?" }} size={38} />}
         <div className="m-head-text">
-          <strong>{title}</strong>
+          {!chat.is_group && other ? <ProfileLink id={other.id}><strong>{title}</strong></ProfileLink> : <strong>{title}</strong>}
           <small><Lock size={12} aria-hidden="true" /> Шифрлэгдсэн{chat.is_group ? ` · ${chat.members.map((m) => m.username).join(", ")}` : ""}</small>
         </div>
         {chat.is_group === 1 && addable.length > 0 && (
@@ -502,7 +504,7 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
             <div key={m.id} className="bubble-row" data-mine={mine}>
               {mine && <button className="icon-btn bubble-del" onClick={() => removeMessage(m.id)} aria-label="Мессеж устгах" title="Устгах"><Trash2 size={14} /></button>}
               <div className="m-bubble">
-                {showName && <span className="m-sender">{nameOf.get(m.sender_id) ?? "Гишүүн"}</span>}
+                {showName && <ProfileLink id={m.sender_id} className="m-sender">{nameOf.get(m.sender_id) ?? "Гишүүн"}</ProfileLink>}
                 {m.text}
                 <time>{clock(m.created_at)}</time>
               </div>
