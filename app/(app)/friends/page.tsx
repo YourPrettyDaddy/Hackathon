@@ -8,7 +8,7 @@ export default async function FriendsPage() {
   const u = await requireUser();
   return (
     <Suspense>
-      <Friends me={{ id: u.id, username: u.username, student_code: u.student_code, avatar: u.avatar, role: u.role }} />
+      <Friends me={{ id: u.id, username: u.username, student_code: u.student_code, avatar: u.avatar, role: u.role, email: u.email, phone: u.phone }} />
     </Suspense>
   );
 }

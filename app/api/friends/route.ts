@@ -4,11 +4,13 @@ import { bad, id, route, text } from "@/lib/api";
 export const GET = route(({ user }) => {
   const rows = db
     .prepare(
-      `SELECT f.id AS friendship_id, f.status, f.requester_id, ${PUB}, u.pubkey
+      `SELECT f.id AS friendship_id, f.status, f.requester_id, ${PUB}, u.pubkey, u.email, u.phone
        FROM friendships f JOIN users u ON u.id = CASE WHEN f.requester_id = @me THEN f.addressee_id ELSE f.requester_id END
        WHERE f.requester_id = @me OR f.addressee_id = @me ORDER BY u.username`
     )
-    .all({ me: user.id }) as { status: string; requester_id: number }[];
+    .all({ me: user.id }) as { status: string; requester_id: number; email?: string; phone?: string }[];
+  // Contact details are for accepted friends only.
+  for (const r of rows) if (r.status !== "accepted") { delete r.email; delete r.phone; }
   return {
     friends: rows.filter((r) => r.status === "accepted"),
     incoming: rows.filter((r) => r.status === "pending" && r.requester_id !== user.id),
