@@ -725,3 +725,11 @@ a.m-sender { display: block; }
 }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .post-dialog { animation: none; } }
+
+/* Chat streak 🔥 (components/Messenger.tsx → Streak) */
+.streak { display: inline-flex; align-items: center; gap: 2px; flex: none; padding: 2px 7px 2px 5px; border-radius: 999px; background: #fff1e6; color: #c2410c; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.4; }
+.streak svg { color: #f97316; fill: #fdba74; }
+.streak .streak-risk { margin-left: 2px; color: #b45309; fill: none; animation: streak-tick 1.6s ease-in-out infinite; }
+.m-head-text small .streak { margin-left: 6px; padding: 0 6px 0 4px; font-size: 11.5px; }
+@keyframes streak-tick { 50% { transform: rotate(180deg); } }
+@media (prefers-reduced-motion: reduce) { .streak .streak-risk { animation: none; } }

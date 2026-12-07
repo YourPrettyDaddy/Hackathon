@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUp, Check, Eraser, Lock, LogOut, MessagesSquare, Trash2, UserPlus, Users, X, UserMinus } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, Eraser, Flame, Hourglass, Lock, LogOut, MessagesSquare, Trash2, UserMinus, UserPlus, Users, X } from "lucide-react";
 import Avatar from "./Avatar";
 import ProfileLink from "./ProfileLink";
 import Loader from "./Loader";
@@ -12,7 +12,7 @@ import { useSuccessToast } from "@/lib/toast";
 
 type Member = PublicUser & { pubkey: string | null; pending?: number | boolean };
 type Friend = Member & { friendship_id: number };
-type Chat = { id: number; is_group: number; name: string; created_by: number | null; enc_key: string; last_id: number | null; last_at: string | null; unread: number; members: Member[] };
+type Chat = { id: number; is_group: number; name: string; created_by: number | null; enc_key: string; last_id: number | null; last_at: string | null; unread: number; members: Member[]; streak: { days: number; atRisk: boolean } | null };
 type Msg = { id: number; sender_id: number; text: string; created_at: string };
 type Friends = { friends: Friend[]; incoming: Friend[]; outgoing: Friend[] };
 
@@ -144,6 +144,7 @@ export default function Messenger({ me }: { me: PublicUser }) {
                     <strong>{title}</strong>
                     <small>{c.is_group ? `${c.members.length} гишүүн` : other?.student_code ?? ""}</small>
                   </span>
+                  <Streak streak={c.streak} />
                   {c.unread > 0 && <span className="badge">{c.unread}</span>}
                 </button>
               );
@@ -501,7 +502,7 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
             {other ? <ProfileLink id={other.id}><Avatar user={other} size={38} /></ProfileLink> : <Avatar user={{ username: "?" }} size={38} />}
             <div className="m-head-text">
               {other ? <ProfileLink id={other.id}><strong>{title}</strong></ProfileLink> : <strong>{title}</strong>}
-              <small><Lock size={12} aria-hidden="true" /> Шифрлэгдсэн</small>
+              <small><Lock size={12} aria-hidden="true" /> Шифрлэгдсэн <Streak streak={chat.streak} long /></small>
             </div>
           </>
         )}
@@ -598,5 +599,17 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
       </form>
       {dialog}
     </>
+  );
+}
+
+/** 🔥 chat streak: both of you wrote every day. Shown from 2 days; ⏳ when today still needs a message from someone. */
+function Streak({ streak, long }: { streak: Chat["streak"]; long?: boolean }) {
+  if (!streak || streak.days < 2) return null;
+  const tip = `${streak.days} өдөр дараалан бие биедээ бичсэн${streak.atRisk ? " — өнөөдөр хоёулаа бичихгүй бол streak тасарна" : ""}`;
+  return (
+    <span className="streak" data-risk={streak.atRisk} title={tip} aria-label={tip}>
+      <Flame size={long ? 12 : 14} aria-hidden="true" />{streak.days}{long ? " өдөр" : ""}
+      {streak.atRisk && <Hourglass size={long ? 11 : 12} aria-hidden="true" className="streak-risk" />}
+    </span>
   );
 }

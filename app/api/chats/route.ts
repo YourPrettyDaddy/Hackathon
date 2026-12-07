@@ -1,5 +1,6 @@
 import { areFriends, db, PUB } from "@/lib/db";
 import { bad, route, text } from "@/lib/api";
+import { chatStreak } from "@/lib/streak";
 
 export const GET = route(({ user }) => {
   const chats = db
@@ -16,7 +17,14 @@ export const GET = route(({ user }) => {
     .all({ me: user.id }) as { id: number }[];
   // pending = this member has no copy of the chat key yet (they had no key pair when added).
   const members = db.prepare(`SELECT cm.chat_id, ${PUB}, u.pubkey, cm.enc_key = '' AS pending FROM chat_members cm JOIN users u ON u.id = cm.user_id WHERE cm.chat_id = ?`);
-  return { me: user.id, chats: chats.map((c) => ({ ...c, members: members.all(c.id) })) };
+  return {
+    me: user.id,
+    chats: chats.map((c) => {
+      const ms = members.all(c.id) as { id: number }[];
+      const isGroup = (c as { is_group?: number }).is_group;
+      return { ...c, members: ms, streak: isGroup ? null : chatStreak(c.id, ms.map((m) => m.id)) };
+    }),
+  };
 });
 
 /**
