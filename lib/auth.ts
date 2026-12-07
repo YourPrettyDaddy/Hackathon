@@ -1,13 +1,15 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { db, type User } from "./db";
-import { SESSION_COOKIE, cookieOptions, signSession, verifySession } from "./session";
+import { SESSION_COOKIE, bearerToken, cookieOptions, signSession, verifySession } from "./session";
 
 export async function getCurrentUser(): Promise<User | null> {
   const store = await cookies();
-  const s = await verifySession(store.get(SESSION_COOKIE)?.value);
+  // Web uses the httpOnly cookie; the mobile app sends the same JWT as a Bearer token.
+  const token = store.get(SESSION_COOKIE)?.value ?? bearerToken((await headers()).get("authorization"));
+  const s = await verifySession(token);
   if (!s) return null;
   const user = db.prepare("SELECT * FROM users WHERE id = ?").get(s.uid) as User | undefined;
   // session_version lets a password change sign out every other device.
