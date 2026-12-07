@@ -448,6 +448,15 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
     onLeft();
   }
   const isAdmin = chat.is_group === 1 && chat.created_by === me.id;
+  const infoCloseRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (menu !== "info") return;
+    infoCloseRef.current?.focus();
+    // Esc closes the panel — unless a confirm dialog is open on top of it.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector('[role="alertdialog"]') && setMenu("");
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
   async function kick(m: Member) {
     if (!(await ask({ title: `${m.username}-г бүлгээс хасах уу?`, body: "Тэр энэ бүлгийн мессежийг цаашид харахгүй. Дахин нэмж болно.", confirm: "Хасах" }))) return;
     try {
@@ -461,7 +470,7 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
     try {
       const { raw } = await key();
       await api(`/api/chats/${chat.id}`, "PATCH", { userId: f.id, encKey: f.pubkey ? await wrapChatKey(raw, f.pubkey, me.id) : "" });
-      setMenu("");
+      setMenu((m) => (m === "add" ? "" : m)); // the members dialog stays open
       onChanged();
     } catch (err) {
       setError((err as Error).message);
@@ -475,7 +484,6 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
 
   return (
     <>
-      {dialog}
       <header className="m-head">
         <button className="icon-btn m-back" onClick={back} aria-label="Чатын жагсаалт руу буцах"><ArrowLeft size={20} /></button>
         {chat.is_group ? (
@@ -503,33 +511,40 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
       </header>
 
       {menu === "info" && chat.is_group === 1 && (
-        <div className="m-info">
-          <h3>Гишүүд ({chat.members.length})</h3>
-          <ul>
-            {chat.members.map((m) => (
-              <li key={m.id}>
-                <ProfileLink id={m.id}><Avatar user={m} size={36} /></ProfileLink>
-                <span className="m-item-text">
-                  <ProfileLink id={m.id}><strong>{m.username}</strong></ProfileLink>
-                  <small>{m.role === "teacher" ? "Багш" : m.student_code ?? ""}</small>
-                </span>
-                {m.id === chat.created_by && <span className="tag">Админ</span>}
-                {m.id === me.id && <span className="tag" data-tone="blue">Та</span>}
-                {isAdmin && m.id !== me.id && (
-                  <button className="icon-btn" onClick={() => kick(m)} aria-label={`${m.username}-г бүлгээс хасах`} title="Бүлгээс хасах"><UserMinus size={16} /></button>
-                )}
-              </li>
-            ))}
-          </ul>
-          {addable.length > 0 && (
-            <div className="chips">
-              <span className="chips-label">Найзаа нэмэх:</span>
-              {addable.map((f) => <button key={f.id} className="chip" onClick={() => addMember(f)}><UserPlus size={13} /> {f.username}</button>)}
+        <div className="dialog-scrim" onClick={() => setMenu("")}>
+          <div className="dialog m-info" role="dialog" aria-modal="true" aria-labelledby="ginfo-h" onClick={(e) => e.stopPropagation()}>
+            <header className="m-info-head">
+              <span className="avatar group-avatar" aria-hidden="true"><Users size={18} /></span>
+              <span className="m-item-text"><strong id="ginfo-h">{title}</strong><small>{chat.members.length} гишүүн</small></span>
+              <button ref={infoCloseRef} className="icon-btn" onClick={() => setMenu("")} aria-label="Хаах"><X size={18} /></button>
+            </header>
+            <h3>Гишүүд ({chat.members.length})</h3>
+            <ul>
+              {chat.members.map((m) => (
+                <li key={m.id}>
+                  <ProfileLink id={m.id}><Avatar user={m} size={36} /></ProfileLink>
+                  <span className="m-item-text">
+                    <ProfileLink id={m.id}><strong>{m.username}</strong></ProfileLink>
+                    <small>{m.role === "teacher" ? "Багш" : m.student_code ?? ""}</small>
+                  </span>
+                  {m.id === chat.created_by && <span className="tag">Админ</span>}
+                  {m.id === me.id && <span className="tag" data-tone="blue">Та</span>}
+                  {isAdmin && m.id !== me.id && (
+                    <button className="icon-btn" onClick={() => kick(m)} aria-label={`${m.username}-г бүлгээс хасах`} title="Бүлгээс хасах"><UserMinus size={16} /></button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {addable.length > 0 && (
+              <div className="chips">
+                <span className="chips-label">Найзаа нэмэх:</span>
+                {addable.map((f) => <button key={f.id} className="chip" onClick={() => addMember(f)}><UserPlus size={13} /> {f.username}</button>)}
+              </div>
+            )}
+            <div className="m-info-foot">
+              <span className="help"><Lock size={12} aria-hidden="true" /> Мессежүүд шифрлэгдсэн.{isAdmin ? " Та энэ бүлгийн админ." : ""}</span>
+              <button className="btn btn-danger small" onClick={leave}><LogOut size={15} /> Бүлгээс гарах</button>
             </div>
-          )}
-          <div className="m-info-foot">
-            <span className="help"><Lock size={12} aria-hidden="true" /> Мессежүүд шифрлэгдсэн.{isAdmin ? " Та энэ бүлгийн админ." : ""}</span>
-            <button className="btn btn-danger small" onClick={leave}><LogOut size={15} /> Бүлгээс гарах</button>
           </div>
         </div>
       )}
@@ -579,6 +594,7 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
         <input id="m-input" className="input" placeholder="Мессеж бичих…" maxLength={4000} autoComplete="off" value={input} onChange={(e) => typed(e.target.value)} />
         <button className="send-btn" disabled={!input.trim()} aria-label="Илгээх"><ArrowUp size={19} /></button>
       </form>
+      {dialog}
     </>
   );
 }
