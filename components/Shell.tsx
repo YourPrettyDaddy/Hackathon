@@ -112,7 +112,7 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
           </button>
           <Link href="/feed" className="brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="brand-logo" src="/brand/ufeed-logo.png" alt="Ufeed" width={94} height={30} />
+            <img className="brand-logo" src="/brand/ufeed-logo.png" alt="Ufeed" width={91} height={30} />
           </Link>
         </div>
         <div className="tb-mid">
