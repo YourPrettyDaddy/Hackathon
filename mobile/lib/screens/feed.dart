@@ -1,13 +1,17 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../api.dart';
+import '../session.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'common.dart';
+import 'messages.dart';
+import 'notifications.dart';
 
 const reactions = [
   ('like', '👍', 'Таалагдлаа'),
@@ -19,50 +23,17 @@ const reactions = [
 ];
 String emojiOf(String? t) => reactions.firstWhere((r) => r.$1 == t, orElse: () => reactions.first).$2;
 
+/// Home: wordmark, story row (school news + friends), composer, campus feed.
 class FeedScreen extends StatefulWidget {
-  const FeedScreen({super.key});
+  const FeedScreen({super.key, this.onOpenMessages});
+  final VoidCallback? onOpenMessages;
   @override
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
 class _FeedScreenState extends State<FeedScreen> {
-  int _seg = 0; // 0 = campus posts, 1 = school news (infosys)
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: hubAppBar(
-        context,
-        'Мэдээ',
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(56),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 0, label: Text('Хамт олон'), icon: Icon(Icons.forum_outlined)),
-                ButtonSegment(value: 1, label: Text('Сургуулийн мэдээ'), icon: Icon(Icons.campaign_outlined)),
-              ],
-              selected: {_seg},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => setState(() => _seg = s.first),
-            ),
-          ),
-        ),
-      ),
-      body: IndexedStack(index: _seg, children: const [_Posts(), _News()]),
-    );
-  }
-}
-
-class _Posts extends StatefulWidget {
-  const _Posts();
-  @override
-  State<_Posts> createState() => _PostsState();
-}
-
-class _PostsState extends State<_Posts> {
-  List<Map<String, dynamic>> _posts = [];
+  List<Map<String, dynamic>> _posts = [], _friends = [];
+  int _unread = 0;
   bool _loading = true;
   String? _error;
 
@@ -84,6 +55,16 @@ class _PostsState extends State<_Posts> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+    try {
+      final f = await Api.I.get('/api/friends');
+      final n = await Api.I.get('/api/notifications');
+      if (mounted) {
+        setState(() {
+          _friends = (f['friends'] as List).cast<Map<String, dynamic>>();
+          _unread = (n['unread'] as num).toInt();
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _react(Map<String, dynamic> p, String? type) async {
@@ -121,14 +102,14 @@ class _PostsState extends State<_Posts> {
       context: context,
       builder: (c) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
           child: Wrap(
             alignment: WrapAlignment.spaceAround,
-            spacing: 8,
+            spacing: 4,
             children: [
               for (final r in reactions)
                 InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                   onTap: () {
                     Navigator.pop(c);
                     _react(p, r.$1);
@@ -136,8 +117,8 @@ class _PostsState extends State<_Posts> {
                   child: Padding(
                     padding: const EdgeInsets.all(8),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(r.$2, style: const TextStyle(fontSize: 30)),
-                      Text(r.$3, style: const TextStyle(fontSize: 11, color: Hub.muted)),
+                      Text(r.$2, style: const TextStyle(fontSize: 32, fontFamily: 'Apple Color Emoji')),
+                      Text(r.$3, style: const TextStyle(fontSize: 11, color: Hub.mute)),
                     ]),
                   ),
                 ),
@@ -148,42 +129,155 @@ class _PostsState extends State<_Posts> {
     );
   }
 
+  Future<void> _compose({bool photo = false}) async {
+    final posted = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => _Composer(pickPhoto: photo));
+    if (posted == true) _load();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final body = _loading || _error != null || _posts.isEmpty
-        ? ListView(children: [Status(loading: _loading, error: _error, empty: 'Одоогоор нийтлэл алга.', onRetry: _load)])
-        : ListView.separated(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-            itemCount: _posts.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (_, i) => _PostCard(
-              post: _posts[i],
-              onReact: (t) => _react(_posts[i], t),
-              onPickReaction: () => _pickReaction(_posts[i]),
-              onComments: () async {
-                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _Comments(post: _posts[i])));
-                _load();
-              },
-              onDelete: () => _delete(_posts[i]),
-            ),
-          );
+    final u = Session.I.user ?? const {};
+    final first = (u['username'] as String? ?? '').split(RegExp(r'[\s.]+')).where((s) => s.isNotEmpty).lastOrNull ?? '';
     return Scaffold(
-      body: RefreshIndicator(onRefresh: _load, child: body),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'compose',
-        onPressed: () async {
-          final posted = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => const _Composer());
-          if (posted == true) _load();
-        },
-        icon: const Icon(Icons.edit_outlined),
-        label: const Text('Нийтлэх'),
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: CustomScrollView(slivers: [
+            SliverToBoxAdapter(
+              child: ScreenHead(
+                title: Text.rich(TextSpan(children: [
+                  TextSpan(text: 'UFE', style: GoogleFonts.inter(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -1.4, color: Hub.ink)),
+                  TextSpan(text: 'Hub', style: GoogleFonts.inter(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -1.4, color: Hub.navy)),
+                ])),
+                actions: [
+                  RoundIcon(
+                    icon: Icons.favorite_border,
+                    tooltip: 'Мэдэгдэл',
+                    dot: _unread > 0,
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
+                      _load();
+                    },
+                  ),
+                ],
+              ),
+            ),
+            SliverToBoxAdapter(child: _stories(u)),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: Hub.soft, borderRadius: BorderRadius.circular(22)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    InkWell(
+                      onTap: _compose,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Row(children: [
+                        Avatar(name: u['username'] ?? '', image: u['avatar'], size: 36),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text('Юу бодож байна${first.isEmpty ? '' : ', $first'}?', style: const TextStyle(color: Hub.mute, fontSize: 15))),
+                      ]),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      SoftButton(label: 'Бичвэр', icon: Icons.notes_rounded, white: true, onTap: _compose),
+                      const SizedBox(width: 8),
+                      SoftButton(label: 'Зураг', icon: Icons.image_outlined, white: true, onTap: () => _compose(photo: true)),
+                      const SizedBox(width: 8),
+                      SoftButton(
+                        label: 'Мессеж',
+                        icon: Icons.send_outlined,
+                        white: true,
+                        onTap: widget.onOpenMessages,
+                      ),
+                    ]),
+                  ]),
+                ),
+              ),
+            ),
+            if (_loading || _error != null || _posts.isEmpty)
+              SliverToBoxAdapter(child: Status(loading: _loading, error: _error, empty: 'Одоогоор нийтлэл алга. Анхныхыг нь та бичээрэй!', onRetry: _load))
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                sliver: SliverList.builder(
+                  itemCount: _posts.length,
+                  itemBuilder: (_, i) => _Post(
+                    post: _posts[i],
+                    onReact: (t) => _react(_posts[i], t),
+                    onPickReaction: () => _pickReaction(_posts[i]),
+                    onComments: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _Comments(post: _posts[i])));
+                      _load();
+                    },
+                    onDelete: () => _delete(_posts[i]),
+                  ),
+                ),
+              ),
+          ]),
+        ),
       ),
     );
   }
+
+  /// "School news" first, then friends (tap → direct chat).
+  Widget _stories(Map u) => SizedBox(
+        height: 104,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          children: [
+            _StoryItem(
+              label: 'Сургууль',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NewsListScreen())),
+              child: Container(
+                decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Hub.lav, Hub.navy])),
+                child: const Icon(Icons.campaign_outlined, color: Colors.white, size: 26),
+              ),
+            ),
+            for (final f in _friends)
+              _StoryItem(
+                label: (f['username'] as String? ?? '').split(RegExp(r'[\s.]+')).where((s) => s.isNotEmpty).lastOrNull ?? '',
+                onTap: () => openDm(context, f),
+                child: Avatar(name: f['username'] ?? '', image: f['avatar'], size: 56),
+              ),
+            if (_friends.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(left: 6, top: 22),
+                child: Text('Найз нэмбэл энд гарна →\nПрофайл › Найзууд', style: TextStyle(color: Hub.mute, fontSize: 12.5)),
+              ),
+          ],
+        ),
+      );
 }
 
-class _PostCard extends StatelessWidget {
-  const _PostCard({required this.post, required this.onReact, required this.onPickReaction, required this.onComments, required this.onDelete});
+class _StoryItem extends StatelessWidget {
+  const _StoryItem({required this.label, required this.child, required this.onTap});
+  final String label;
+  final Widget child;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        child: GestureDetector(
+          onTap: onTap,
+          child: SizedBox(
+            width: 78,
+            child: Column(children: [
+              StoryRing(child: SizedBox.expand(child: child)),
+              const SizedBox(height: 6),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Hub.ink)),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _Post extends StatelessWidget {
+  const _Post({required this.post, required this.onReact, required this.onPickReaction, required this.onComments, required this.onDelete});
   final Map<String, dynamic> post;
   final void Function(String) onReact;
   final VoidCallback onPickReaction, onComments, onDelete;
@@ -197,70 +291,83 @@ class _PostCard extends StatelessWidget {
     final comments = (post['comments'] as List).length;
     final img = dataUrlBytes(post['image'] as String?);
     final cohort = post['cohort'] as Map<String, dynamic>?;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 6, 6),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Avatar(name: a['username'] ?? '', image: a['avatar']),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(child: Text(a['username'] ?? '', style: const TextStyle(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
-                  if (a['role'] == 'teacher') ...[const SizedBox(width: 6), const Badge2('Багш', fg: Hub.green, bg: Hub.mint)],
-                ]),
-                Text([if (a['student_code'] != null) a['student_code'], ago(post['created_at'])].join(' · '), style: Theme.of(context).textTheme.bodySmall),
-              ]),
+    final teacher = a['role'] == 'teacher';
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Hub.line))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Avatar(name: a['username'] ?? '', image: a['avatar'], size: 42),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(a['username'] ?? '', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              Text([teacher ? 'Багш' : (a['student_code'] ?? ''), ago(post['created_at'])].where((s) => '$s'.isNotEmpty).join(' · '),
+                  style: const TextStyle(color: Hub.mute, fontSize: 13)),
+            ]),
+          ),
+          if (cohort != null) Pill.mint(cohort['name'] ?? 'Анги') else if (teacher) const Pill.lav('Албан'),
+          if (post['mine'] == true)
+            PopupMenuButton<String>(
+              tooltip: 'Цэс',
+              icon: const Icon(Icons.more_horiz, color: Hub.mute),
+              onSelected: (_) => onDelete(),
+              itemBuilder: (_) => const [PopupMenuItem(value: 'del', child: Text('Устгах'))],
             ),
-            if (post['mine'] == true)
-              PopupMenuButton<String>(
-                tooltip: 'Цэс',
-                onSelected: (_) => onDelete(),
-                itemBuilder: (_) => const [PopupMenuItem(value: 'del', child: Text('Устгах'))],
-              ),
-          ]),
-          if (cohort != null) ...[const SizedBox(height: 8), Badge2('Анги: ${cohort['name']}', fg: Hub.amber, bg: Hub.peach)],
-          if ((post['content'] as String).isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Padding(padding: const EdgeInsets.only(right: 8), child: Text(post['content'])),
-          ],
-          if (img != null) ...[
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(img, width: double.infinity, fit: BoxFit.cover)),
-            ),
-          ],
-          if (total > 0 || comments > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 10, right: 8),
-              child: Row(children: [
-                if (total > 0) Text('${counts.keys.where((k) => (counts[k] as num) > 0).map(emojiOf).join()} $total', style: Theme.of(context).textTheme.bodySmall),
-                const Spacer(),
-                if (comments > 0) Text('$comments сэтгэгдэл', style: Theme.of(context).textTheme.bodySmall),
-              ]),
-            ),
-          const Divider(height: 16),
-          Row(children: [
-            Expanded(
-              child: TextButton(
-                onPressed: () => onReact(mine ?? 'like'),
-                onLongPress: onPickReaction,
-                style: TextButton.styleFrom(foregroundColor: mine != null ? Hub.accent : Hub.ink2),
-                child: Text(mine != null ? '${emojiOf(mine)} ${reactions.firstWhere((r) => r.$1 == mine).$3}' : '👍 Таалагдлаа'),
-              ),
-            ),
-            Expanded(
-              child: TextButton.icon(
-                onPressed: onComments,
-                style: TextButton.styleFrom(foregroundColor: Hub.ink2),
-                icon: const Icon(Icons.mode_comment_outlined, size: 18),
-                label: const Text('Сэтгэгдэл'),
-              ),
-            ),
-          ]),
         ]),
+        if ((post['content'] as String).isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(post['content'], style: const TextStyle(fontSize: 15.5, height: 1.45)),
+        ],
+        if (img != null) ...[
+          const SizedBox(height: 10),
+          ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.memory(img, width: double.infinity, height: 220, fit: BoxFit.cover)),
+        ],
+        const SizedBox(height: 10),
+        Row(children: [
+          SoftButton(
+            label: total > 0 ? '$total' : '',
+            icon: mine == null ? Icons.favorite_border : null,
+            active: mine != null,
+            onTap: () => onReact(mine ?? 'like'),
+            onLongPress: onPickReaction,
+          ).withEmoji(mine),
+          const SizedBox(width: 6),
+          SoftButton(label: comments > 0 ? '$comments' : '', icon: Icons.chat_bubble_outline_rounded, onTap: onComments),
+          const SizedBox(width: 6),
+          SoftButton(
+            label: '',
+            icon: Icons.send_outlined,
+            onTap: () => SharePlus.instance.share(ShareParams(text: '${a['username']}: ${post['content']}')),
+          ),
+          const Spacer(),
+          if (total > 0)
+            Text(counts.keys.where((k) => (counts[k] as num) > 0).map(emojiOf).join(), style: const TextStyle(fontSize: 15, fontFamily: 'Apple Color Emoji')),
+        ]),
+      ]),
+    );
+  }
+}
+
+extension on SoftButton {
+  /// Show the chosen reaction's emoji in place of the heart.
+  Widget withEmoji(String? mine) {
+    if (mine == null) return this;
+    return Material(
+      color: Hub.pinkS,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(emojiOf(mine), style: const TextStyle(fontSize: 16, fontFamily: 'Apple Color Emoji')),
+            if (label.isNotEmpty) ...[const SizedBox(width: 6), Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Hub.pinkD))],
+          ]),
+        ),
       ),
     );
   }
@@ -298,26 +405,26 @@ class _CommentsState extends State<_Comments> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Сэтгэгдэл')),
+      appBar: AppBar(title: const Text('Сэтгэгдэл'), shape: const Border(bottom: BorderSide(color: Hub.line))),
       body: Column(children: [
         Expanded(
           child: _comments.isEmpty
-              ? const Status(empty: 'Анхны сэтгэгдлийг бичээрэй.', icon: Icons.mode_comment_outlined)
+              ? const Status(empty: 'Анхны сэтгэгдлийг бичээрэй.', icon: Icons.chat_bubble_outline_rounded)
               : ListView.separated(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(16),
                   itemCount: _comments.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (_, i) {
                     final c = _comments[i];
                     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Avatar(name: c['username'] ?? '', image: c['avatar'], size: 34),
+                      Avatar(name: c['username'] ?? '', image: c['avatar'], size: 36),
                       const SizedBox(width: 8),
-                      Expanded(
+                      Flexible(
                         child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(color: Hub.surface, border: Border.all(color: Hub.border), borderRadius: BorderRadius.circular(14)),
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                          decoration: BoxDecoration(color: Hub.soft, borderRadius: BorderRadius.circular(20)),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('${c['username']} · ${ago(c['created_at'])}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                            Text('${c['username']} · ${ago(c['created_at'])}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                             const SizedBox(height: 2),
                             Text(c['content'] ?? ''),
                           ]),
@@ -330,10 +437,16 @@ class _CommentsState extends State<_Comments> {
         SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            padding: const EdgeInsets.fromLTRB(16, 6, 12, 10),
             child: Row(children: [
               Expanded(child: TextField(controller: _input, minLines: 1, maxLines: 4, decoration: const InputDecoration(hintText: 'Сэтгэгдэл бичих…'))),
-              IconButton.filled(onPressed: _busy ? null : _send, icon: const Icon(Icons.send), tooltip: 'Илгээх'),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: Hub.navy, fixedSize: const Size(48, 48)),
+                onPressed: _busy ? null : _send,
+                icon: const Icon(Icons.arrow_upward_rounded),
+                tooltip: 'Илгээх',
+              ),
             ]),
           ),
         ),
@@ -343,7 +456,8 @@ class _CommentsState extends State<_Comments> {
 }
 
 class _Composer extends StatefulWidget {
-  const _Composer();
+  const _Composer({this.pickPhoto = false});
+  final bool pickPhoto;
   @override
   State<_Composer> createState() => _ComposerState();
 }
@@ -353,6 +467,12 @@ class _ComposerState extends State<_Composer> {
   String? _image; // data URL
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pickPhoto) WidgetsBinding.instance.addPostFrameCallback((_) => _pick());
+  }
 
   Future<void> _pick() async {
     final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1080, maxHeight: 1080, imageQuality: 65);
@@ -388,30 +508,44 @@ class _ComposerState extends State<_Composer> {
   @override
   Widget build(BuildContext context) {
     final img = dataUrlBytes(_image);
+    final u = Session.I.user ?? const {};
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Шинэ нийтлэл', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 12),
-            TextField(controller: _text, autofocus: true, minLines: 3, maxLines: 8, maxLength: 3000, decoration: const InputDecoration(hintText: 'Юу болж байна?')),
+            Text('Шинэ нийтлэл', style: h2(20)),
+            const SizedBox(height: 14),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Avatar(name: u['username'] ?? '', image: u['avatar'], size: 40),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _text,
+                  autofocus: !widget.pickPhoto,
+                  minLines: 3,
+                  maxLines: 8,
+                  maxLength: 3000,
+                  decoration: const InputDecoration(hintText: 'Юу болж байна?', filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, contentPadding: EdgeInsets.only(top: 10)),
+                ),
+              ),
+            ]),
             if (img != null)
               Stack(children: [
-                ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(img, height: 160, width: double.infinity, fit: BoxFit.cover)),
+                ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.memory(img, height: 180, width: double.infinity, fit: BoxFit.cover)),
                 Positioned(
-                  right: 6,
-                  top: 6,
+                  right: 8,
+                  top: 8,
                   child: IconButton.filledTonal(onPressed: () => setState(() => _image = null), icon: const Icon(Icons.close), tooltip: 'Зураг хасах'),
                 ),
               ]),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: Hub.danger))),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Row(children: [
-              OutlinedButton.icon(onPressed: _pick, icon: const Icon(Icons.image_outlined), label: const Text('Зураг')),
+              SoftButton(label: 'Зураг', icon: Icons.image_outlined, onTap: _pick),
               const Spacer(),
-              FilledButton(onPressed: _busy ? null : _post, child: Text(_busy ? 'Нийтэлж байна…' : 'Нийтлэх')),
+              SizedBox(width: 130, child: FilledButton(onPressed: _busy ? null : _post, child: Text(_busy ? '…' : 'Нийтлэх'))),
             ]),
           ]),
         ),
@@ -420,13 +554,19 @@ class _ComposerState extends State<_Composer> {
   }
 }
 
-class _News extends StatefulWidget {
-  const _News();
-  @override
-  State<_News> createState() => _NewsState();
+String _date(dynamic s) {
+  final t = DateTime.tryParse('${s ?? ''}');
+  return t == null ? '${s ?? ''}' : DateFormat('yyyy.MM.dd').format(t);
 }
 
-class _NewsState extends State<_News> {
+/// infosys school news (opened from the first story bubble).
+class NewsListScreen extends StatefulWidget {
+  const NewsListScreen({super.key});
+  @override
+  State<NewsListScreen> createState() => _NewsListScreenState();
+}
+
+class _NewsListScreenState extends State<NewsListScreen> {
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
   String? _error;
@@ -451,54 +591,52 @@ class _NewsState extends State<_News> {
     }
   }
 
+  static const _tints = [(Hub.lavS, Hub.lavD), (Hub.pinkS, Hub.pinkD), (Hub.limeS, Hub.limeD), (Hub.mintS, Hub.mintD)];
+
   @override
   Widget build(BuildContext context) {
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: _loading || _error != null || _items.isEmpty
-          ? ListView(children: [Status(loading: _loading, error: _error, empty: 'Мэдээ алга. Вэб дээр infosys холбосны дараа гарна.', onRetry: _load)])
-          : ListView.separated(
-              padding: const EdgeInsets.all(12),
-              itemCount: _items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                final n = _items[i];
-                return Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NewsDetail(id: n['id'] as int, title: n['title'] ?? ''))),
+    return Scaffold(
+      appBar: AppBar(title: const Text('Сургуулийн мэдээ')),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: _loading || _error != null || _items.isEmpty
+            ? ListView(children: [Status(loading: _loading, error: _error, empty: 'Мэдээ алга. Вэб дээр infosys холбосны дараа гарна.', onRetry: _load, icon: Icons.campaign_outlined)])
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                itemCount: _items.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (_, i) {
+                  final n = _items[i];
+                  final (bg, fg) = _tints[i % _tints.length];
+                  return InkWell(
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NewsDetail(id: n['id'] as int))),
                     child: Padding(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
-                          if ((n['category'] ?? '').toString().isNotEmpty) ...[Badge2(n['category'], fg: Hub.blue, bg: Hub.sky), const SizedBox(width: 8)],
-                          Expanded(child: Text(_date(n['published_at']), style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.right)),
+                          if ('${n['category'] ?? ''}'.isNotEmpty) Pill(n['category'], fg: fg, bg: bg),
+                          const Spacer(),
+                          Text(_date(n['published_at']), style: const TextStyle(color: Hub.mute, fontSize: 12.5)),
                         ]),
                         const SizedBox(height: 8),
-                        Text(n['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15.5)),
-                        if ((n['abstract'] ?? '').toString().isNotEmpty) ...[
+                        Text(n['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, height: 1.3)),
+                        if ('${n['abstract'] ?? ''}'.isNotEmpty) ...[
                           const SizedBox(height: 4),
-                          Text(n['abstract'], maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Hub.ink2, fontSize: 14)),
+                          Text(n['abstract'], maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Hub.ink2, fontSize: 14)),
                         ],
                       ]),
                     ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
+      ),
     );
   }
 }
 
-String _date(dynamic s) {
-  final t = DateTime.tryParse('${s ?? ''}');
-  return t == null ? '${s ?? ''}' : DateFormat('yyyy.MM.dd').format(t);
-}
-
 class NewsDetail extends StatefulWidget {
-  const NewsDetail({super.key, required this.id, required this.title});
+  const NewsDetail({super.key, required this.id});
   final int id;
-  final String title;
   @override
   State<NewsDetail> createState() => _NewsDetailState();
 }
@@ -517,16 +655,21 @@ class _NewsDetailState extends State<NewsDetail> {
   Widget build(BuildContext context) {
     final n = _item;
     return Scaffold(
-      appBar: AppBar(title: const Text('Мэдээ')),
+      appBar: AppBar(),
       body: n == null
           ? Status(loading: _error == null, error: _error)
           : SelectionArea(
-              child: ListView(padding: const EdgeInsets.all(18), children: [
-                Text(n['title'] ?? '', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, height: 1.3)),
-                const SizedBox(height: 8),
-                Text([_date(n['published_at']), n['department'], n['category']].where((s) => '${s ?? ''}'.isNotEmpty).join(' · '), style: Theme.of(context).textTheme.bodySmall),
-                const Divider(height: 28),
-                Text(((n['body'] ?? '') as String).isNotEmpty ? n['body'] : (n['abstract'] ?? ''), style: const TextStyle(fontSize: 15.5, height: 1.55)),
+              child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  if ('${n['category'] ?? ''}'.isNotEmpty) Pill.lav(n['category']),
+                  if ('${n['department'] ?? ''}'.isNotEmpty) Pill.mint(n['department']),
+                ]),
+                const SizedBox(height: 12),
+                Text(n['title'] ?? '', style: h1(23)),
+                const SizedBox(height: 6),
+                Text(_date(n['published_at']), style: const TextStyle(color: Hub.mute)),
+                const SizedBox(height: 18),
+                Text(((n['body'] ?? '') as String).isNotEmpty ? n['body'] : (n['abstract'] ?? ''), style: const TextStyle(fontSize: 15.5, height: 1.6)),
               ]),
             ),
     );

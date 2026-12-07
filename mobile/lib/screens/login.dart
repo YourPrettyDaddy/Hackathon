@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../session.dart';
 import '../theme.dart';
+import '../widgets.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -48,28 +49,32 @@ class _LoginScreenState extends State<LoginScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(color: Hub.accent, borderRadius: BorderRadius.circular(12)),
-                    alignment: Alignment.center,
-                    child: const Text('U', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                Center(
+                  child: StoryRing(
+                    size: 92,
+                    child: Container(
+                      decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Hub.lav2, Hub.navy])),
+                      alignment: Alignment.center,
+                      child: const Icon(Icons.school_outlined, color: Colors.white, size: 34),
+                    ),
                   ),
-                  const SizedBox(width: 12),
-                  const Text('UFE Hub', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Hub.ink)),
-                ]),
-                const SizedBox(height: 32),
-                const Text('Нэвтрэх', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w500, color: Hub.ink)),
+                ),
+                const SizedBox(height: 18),
+                Center(
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: 'UFE', style: h1(36).copyWith(fontWeight: FontWeight.w900, letterSpacing: -1.6)),
+                    TextSpan(text: 'Hub', style: h1(36).copyWith(fontWeight: FontWeight.w900, letterSpacing: -1.6, color: Hub.navy)),
+                  ])),
+                ),
                 const SizedBox(height: 6),
-                const Text('Оюутны хаб — мэдээ, хуваарь, чат, AI туслах нэг дор.', style: TextStyle(color: Hub.muted)),
-                const SizedBox(height: 24),
+                const Text('Мэдээ, хуваарь, чат, AI туслах — нэг дор.', textAlign: TextAlign.center, style: TextStyle(color: Hub.mute, fontSize: 15)),
+                const SizedBox(height: 32),
                 TextField(
                   controller: _login,
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Имэйл эсвэл оюутны код'),
+                  decoration: const InputDecoration(hintText: 'Имэйл эсвэл оюутны код'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -77,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   obscureText: _obscure,
                   onSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
-                    labelText: 'Нууц үг',
+                    hintText: 'Нууц үг',
                     suffixIcon: IconButton(
                       icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                       onPressed: () => setState(() => _obscure = !_obscure),
@@ -89,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: Hub.dangerSoft, borderRadius: BorderRadius.circular(11)),
+                    decoration: BoxDecoration(color: Hub.pinkS, borderRadius: BorderRadius.circular(16)),
                     child: Text(_error!, style: const TextStyle(color: Hub.danger)),
                   ),
                 ],
@@ -111,7 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _server,
                     keyboardType: TextInputType.url,
                     autocorrect: false,
-                    decoration: const InputDecoration(labelText: 'Сервер', helperText: 'Утсаар туршихад компьютерийн LAN IP: http://192.168.x.x:3010'),
+                    decoration: const InputDecoration(hintText: 'Сервер', helperText: 'Утсаар туршихад компьютерийн LAN IP: http://192.168.x.x:3010'),
                   ),
               ]),
             ),

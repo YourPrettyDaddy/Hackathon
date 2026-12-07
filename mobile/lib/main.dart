@@ -6,12 +6,13 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'api.dart';
 import 'screens/assistant.dart';
 import 'screens/calendar.dart';
-import 'screens/documents.dart';
 import 'screens/feed.dart';
 import 'screens/login.dart';
 import 'screens/messages.dart';
+import 'screens/profile.dart';
 import 'session.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,7 +42,8 @@ class UfeHubApp extends StatelessWidget {
   }
 }
 
-/// Bottom tabs. The heavy desk tools (document editor, Excel import, teacher panel) stay on the web.
+/// Instagram-style tab bar: Home, Calendar, AI, Messages, and the profile avatar.
+/// The heavy desk tools (document editor, Excel import, teacher panel) stay on the web.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -50,7 +52,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
-  int _unreadChats = 0;
+  bool _dot = false;
   Timer? _poll;
 
   @override
@@ -66,40 +68,102 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  /// Red dot on Messages: unread chat messages or incoming friend requests.
   Future<void> _check() async {
     try {
       final n = await Api.I.get('/api/notifications');
-      if (mounted) setState(() => _unreadChats = (n['unreadChats'] as num).toInt());
+      final f = await Api.I.get('/api/friends');
+      final dot = (n['unreadChats'] as num) > 0 || (f['incoming'] as List).isNotEmpty;
+      if (mounted && dot != _dot) setState(() => _dot = dot);
     } catch (_) {}
+  }
+
+  void _go(int i) {
+    setState(() => _tab = i);
+    _check();
   }
 
   @override
   Widget build(BuildContext context) {
+    final u = Session.I.user ?? const {};
     return Scaffold(
-      body: IndexedStack(index: _tab, children: const [
-        FeedScreen(),
-        CalendarScreen(),
-        MessagesScreen(),
-        AssistantScreen(),
-        DocumentsScreen(),
+      body: IndexedStack(index: _tab, children: [
+        FeedScreen(onOpenMessages: () => _go(3)),
+        const CalendarScreen(),
+        const AssistantScreen(),
+        const MessagesScreen(),
+        ProfileScreen(onGoTab: _go),
       ]),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) {
-          setState(() => _tab = i);
-          _check();
-        },
-        destinations: [
-          const NavigationDestination(icon: Icon(Icons.newspaper_outlined), selectedIcon: Icon(Icons.newspaper), label: 'Мэдээ'),
-          const NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Календарь'),
-          NavigationDestination(
-            icon: Badge(isLabelVisible: _unreadChats > 0, label: Text('$_unreadChats'), child: const Icon(Icons.chat_bubble_outline)),
-            selectedIcon: Badge(isLabelVisible: _unreadChats > 0, label: Text('$_unreadChats'), child: const Icon(Icons.chat_bubble)),
-            label: 'Чат',
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFDBDBDB), width: 0.5))),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 58,
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+              _TabIcon(on: _tab == 0, icon: Icons.home_outlined, onIcon: Icons.home_rounded, label: 'Нүүр', onTap: () => _go(0)),
+              _TabIcon(on: _tab == 1, icon: Icons.calendar_today_outlined, onIcon: Icons.calendar_today_rounded, label: 'Календарь', onTap: () => _go(1)),
+              _TabIcon(on: _tab == 2, icon: Icons.auto_awesome_outlined, onIcon: Icons.auto_awesome, label: 'AI туслах', onTap: () => _go(2)),
+              _TabIcon(on: _tab == 3, icon: Icons.send_outlined, onIcon: Icons.send_rounded, label: 'Мессеж', dot: _dot, onTap: () => _go(3), rotate: true),
+              Semantics(
+                label: 'Профайл',
+                button: true,
+                selected: _tab == 4,
+                child: InkResponse(
+                  onTap: () => _go(4),
+                  radius: 28,
+                  child: SizedBox(
+                    width: 52,
+                    height: 44,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _tab == 4 ? Hub.ink : Colors.transparent, width: 1.5)),
+                        child: Avatar(name: u['username'] ?? '', image: u['avatar'], size: 28),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
           ),
-          const NavigationDestination(icon: Icon(Icons.auto_awesome_outlined), selectedIcon: Icon(Icons.auto_awesome), label: 'AI'),
-          const NavigationDestination(icon: Icon(Icons.description_outlined), selectedIcon: Icon(Icons.description), label: 'Баримт'),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TabIcon extends StatelessWidget {
+  const _TabIcon({required this.on, required this.icon, required this.onIcon, required this.label, required this.onTap, this.dot = false, this.rotate = false});
+  final bool on, dot, rotate;
+  final IconData icon, onIcon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget i = Icon(on ? onIcon : icon, size: 28, color: Hub.ink);
+    if (rotate) i = Transform.rotate(angle: -0.45, child: i);
+    return Semantics(
+      label: label,
+      button: true,
+      selected: on,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 28,
+        child: SizedBox(
+          width: 52,
+          height: 44,
+          child: Stack(alignment: Alignment.center, children: [
+            i,
+            if (dot)
+              Positioned(
+                top: 6,
+                right: 10,
+                child: Container(width: 9, height: 9, decoration: BoxDecoration(color: Hub.red, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5))),
+              ),
+          ]),
+        ),
       ),
     );
   }
