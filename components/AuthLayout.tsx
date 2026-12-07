@@ -3,8 +3,9 @@ import { CalendarDays, FileCheck2, MessagesSquare } from "lucide-react";
 export function Brand() {
   return (
     <span className="brand">
-      <span className="brand-mark" aria-hidden="true">U</span>
-      UFE Hub
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="brand-mark brand-mark-img" src="/brand/ufeed-mark.png" alt="" aria-hidden="true" />
+      Ufeed
     </span>
   );
 }

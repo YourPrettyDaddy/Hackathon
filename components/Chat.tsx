@@ -147,7 +147,7 @@ export default function Chat({ username, initial }: { username: string; initial:
         <div className="chat-col">
           {empty ? (
             <div className="welcome">
-              <div className="brand-mark" aria-hidden="true">U</div>
+              <img className="brand-mark brand-mark-img" src="/brand/ufeed-mark.png" alt="" aria-hidden="true" />
               <h1>Сайн байна уу, {firstName}?</h1>
               <p>Журам, дүн, бие даалтын форматын талаар асуу — эсвэл хуваариа бичээд календарьт оруулуул.</p>
               <div className="suggestions">
@@ -171,7 +171,7 @@ export default function Chat({ username, initial }: { username: string; initial:
                   </div>
                 ) : (
                   <div key={m.id} className="msg msg-ai">
-                    <div className="brand-mark" aria-hidden="true">U</div>
+                    <img className="brand-mark brand-mark-img" src="/brand/ufeed-mark.png" alt="" aria-hidden="true" />
                     <div style={{ minWidth: 0 }}>
                       {m.pending ? (
                         <div className="loader-inline"><Loader size={64} label="Хариулт бичиж байна…" /></div>

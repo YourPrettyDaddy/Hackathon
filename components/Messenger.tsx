@@ -564,7 +564,7 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
         {!chat.enc_key && (
           <div className="alert alert-info" role="status">
             <Lock size={16} aria-hidden="true" />
-            <span>Шифрлэлтийн түлхүүр удахгүй ирнэ. Найз тань UFE Hub-ийн чатыг нээмэгц автоматаар хүлээж авах бөгөөд өмнө бичсэн бүх мессеж харагдана.</span>
+            <span>Шифрлэлтийн түлхүүр удахгүй ирнэ. Найз тань Ufeed-ийн чатыг нээмэгц автоматаар хүлээж авах бөгөөд өмнө бичсэн бүх мессеж харагдана.</span>
           </div>
         )}
         {messages?.length === 0 && !error && chat.enc_key && <div className="empty">Мессеж алга. Анхны мессежээ бичээрэй.</div>}

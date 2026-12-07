@@ -3,10 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Award, Bell, BookOpen, Building2, CalendarDays, ChevronDown, FileText, Gamepad2, GraduationCap, HandHelping, LogOut, Menu, MessageCircle, Newspaper,
-  Search, Settings, Sparkles, UserPlus, Users, X, type LucideIcon,
-} from "lucide-react";
+import { Award, Bell, BookOpen, Building2, CalendarDays, ChevronDown, FileText, Gamepad2, GraduationCap, HandHelping, Heart, LogOut, Megaphone, Menu, MessageCircle, Newspaper, Rocket, Search, Settings, Sparkles, UserPlus, Users, X, type LucideIcon } from "lucide-react";
 import Avatar from "./Avatar";
 import FramedAvatar from "./Frame";
 import LottieArt from "./LottieArt";
@@ -114,8 +111,8 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
             <Menu size={22} />
           </button>
           <Link href="/feed" className="brand">
-            <span className="brand-mark" aria-hidden="true">U</span>
-            <span className="brand-name">UFE Hub</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="brand-logo" src="/brand/ufeed-logo.png" alt="Ufeed" width={94} height={30} />
           </Link>
         </div>
         <div className="tb-mid">
@@ -137,7 +134,10 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
 
           {panel === "bell" && (
             <div className="pop bell-panel" role="dialog" aria-label="Мэдэгдэл">
-              <h2>Мэдэгдэл</h2>
+              <header className="bell-head">
+                <h2>Мэдэгдэл</h2>
+                {notes.notifications.some((n) => !n.read) && <span className="bell-new">{notes.notifications.filter((n) => !n.read).length} шинэ</span>}
+              </header>
               {notes.notifications.length === 0 ? (
                 <p className="bell-empty">Одоогоор мэдэгдэл алга. Найзын хүсэлт, шалгалтын тов, зарлал энд харагдана.</p>
               ) : (
@@ -145,8 +145,12 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
                   {notes.notifications.map((n) => (
                     <li key={n.id} data-unread={!n.read}>
                       <Link href={n.link === "/messages" && n.text.includes("найзын хүсэлт") ? "/friends" : n.link || "/feed"}>
-                        {n.text}
-                        <time>{timeAgo(n.created_at)}</time>
+                        {(() => { const k = noteKind(n.text); const I = NOTE_ICONS[k]; return <span className="bell-ico" data-kind={k} aria-hidden="true"><I size={16} /></span>; })()}
+                        <span className="bell-text">
+                          {n.text}
+                          <time>{timeAgo(n.created_at)}</time>
+                        </span>
+                        {!n.read && <span className="bell-dot" aria-label="Шинэ" />}
                       </Link>
                     </li>
                   ))}
@@ -265,3 +269,19 @@ function SearchBox() {
     </div>
   );
 }
+
+/** Pick an icon for a notification from its text (notifications are stored as plain sentences). */
+type NoteKind = "friend" | "team" | "comment" | "exam" | "announce" | "react" | "other";
+function noteKind(t: string): NoteKind {
+  const x = t.toLowerCase();
+  if (/найз/.test(x)) return "friend";
+  if (/төсл|баг|нэгдэх/.test(x)) return "team";
+  if (/сэтгэгдэл|хариулав|дурдлаа/.test(x)) return "comment";
+  if (/шалгалт|хуваар|цаг товл|зөвлөгөө|календар/.test(x)) return "exam";
+  if (/зарлал|анги/.test(x)) return "announce";
+  if (/реакц|таалагд|санал/.test(x)) return "react";
+  return "other";
+}
+const NOTE_ICONS: Record<NoteKind, typeof Bell> = {
+  friend: UserPlus, team: Rocket, comment: MessageCircle, exam: CalendarDays, announce: Megaphone, react: Heart, other: Bell,
+};

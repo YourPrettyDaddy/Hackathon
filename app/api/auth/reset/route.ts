@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     return jsonError("Хэт олон оролдлого. 15 минутын дараа дахин оролдоно уу.", 429);
 
   const user = db.prepare("SELECT * FROM users WHERE student_code = ?").get(code) as User | undefined;
-  if (!user) return jsonError("Ийм оюутны кодтой UFE Hub бүртгэл алга.", 404, "studentCode");
+  if (!user) return jsonError("Ийм оюутны кодтой Ufeed бүртгэл алга.", 404, "studentCode");
 
   try {
     await infosysLogin(code, infosysPassword);

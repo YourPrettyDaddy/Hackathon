@@ -35,7 +35,7 @@ export async function buildFormDocument(title: string, html: string) {
     return new Paragraph({ alignment: AlignmentType.JUSTIFIED, indent: { firstLine: cm(1.25) }, spacing, children: runsOf(b.runs) });
   });
   return new Document({
-    creator: "UFE Hub",
+    creator: "Ufeed",
     title,
     styles: { default: { document: { run: { font: FONT, size: 24 } } } },
     sections: [{

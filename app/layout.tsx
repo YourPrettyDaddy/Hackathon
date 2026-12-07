@@ -11,7 +11,7 @@ import Toaster from "@/components/Toaster";
 const inter = Inter({ subsets: ["latin", "cyrillic", "cyrillic-ext"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "UFE Hub", template: "%s · UFE Hub" },
+  title: { default: "Ufeed", template: "%s · Ufeed" },
   description: "СЭЗИС-ийн оюутан, багш нарын нэгдсэн орон зай: мэдээ, чат, хуваарь, баримт бичиг, AI туслах.",
 };
 

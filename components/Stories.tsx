@@ -269,7 +269,7 @@ function StoryComposer({ close, onPosted }: { close: () => void; onPosted: () =>
           placeholder={mode === "photo" ? "Тайлбар (заавал биш)" : "Story-гоо бичээрэй…"} />
         {mode === "photo" && image && <button type="button" className="btn btn-ghost small" onClick={() => fileRef.current?.click()}>Өөр зураг</button>}
         {error && <div className="alert alert-error" role="alert">{error}</div>}
-        <p className="help">24 цагийн дараа автоматаар устна. UFE Hub-ийн бүх хэрэглэгч харна.</p>
+        <p className="help">24 цагийн дараа автоматаар устна. Ufeed-ийн бүх хэрэглэгч харна.</p>
         <div className="form-actions">
           <button className="btn btn-secondary" onClick={close}>Болих</button>
           <button className="btn btn-primary" onClick={post} disabled={!ready || busy}>

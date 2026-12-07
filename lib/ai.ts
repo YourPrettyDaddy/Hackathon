@@ -19,7 +19,7 @@ export function systemPrompt(username: string, context = "", question = "") {
   } catch (e) {
     console.error("[ai] retrieval", e);
   }
-  return `Чи бол "UFE Hub"-ийн AI туслах — Санхүү, эдийн засгийн их сургууль (СЭЗИС / UFE)-ийн оюутнуудад зориулсан AI туслах.
+  return `Чи бол "Ufeed"-ийн AI туслах — Санхүү, эдийн засгийн их сургууль (СЭЗИС / UFE)-ийн оюутнуудад зориулсан AI туслах.
 Одоо ярилцаж буй оюутны нэр: ${username}.
 
 ҮҮРЭГ

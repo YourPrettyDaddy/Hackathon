@@ -776,3 +776,25 @@ a.m-sender { display: block; }
 .pf-friends a:hover { background: var(--surface-2); color: var(--ink); }
 .pf-friends span { max-width: 100%; font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 480px) { .pf-stats > div { min-width: 0; flex: 1; } }
+
+/* ---------- Notification panel polish ---------- */
+.bell-panel { padding: 6px 6px 8px; }
+.bell-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px 10px; border-bottom: 1px solid var(--border); }
+.bell-head h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--ink); }
+.bell-new { padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
+.bell-panel ul { padding: 4px 0 0; scrollbar-width: thin; }
+.bell-panel li + li { border-top: 1px solid var(--border); }
+.bell-panel li a, .bell-panel li[data-unread="true"] a { display: flex; align-items: flex-start; gap: 12px; margin: 3px 0; padding: 10px 10px; background: none; border-radius: 12px; }
+.bell-panel li a:hover { background: var(--surface-2); }
+.bell-text { flex: 1; min-width: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.45; }
+.bell-panel li[data-unread="true"] .bell-text { color: var(--ink); font-weight: 600; }
+.bell-panel time { margin-top: 3px; font-weight: 400; }
+.bell-panel li[data-unread="true"] time { color: var(--accent); }
+.bell-ico { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--surface-2); color: var(--muted); }
+.bell-ico[data-kind="friend"] { background: #e8f1ff; color: #2563eb; }
+.bell-ico[data-kind="team"] { background: #f1eaff; color: #7c3aed; }
+.bell-ico[data-kind="comment"] { background: #e7f7ef; color: #15803d; }
+.bell-ico[data-kind="exam"] { background: #fff1e3; color: #c2410c; }
+.bell-ico[data-kind="announce"] { background: #fff4d6; color: #a16207; }
+.bell-ico[data-kind="react"] { background: #ffe8ef; color: #db2777; }
+.bell-dot { flex: none; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

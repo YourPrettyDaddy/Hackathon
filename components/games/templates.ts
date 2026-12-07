@@ -48,7 +48,7 @@ export const TEMPLATES: { id: string; name: string; title: string; description: 
       if (timeLeft <= 0) {
         clearInterval(timer);
         document.querySelectorAll(".target").forEach((t) => t.remove());
-        ufe.score(score); // ← оноогоо UFE Hub-д хадгална
+        ufe.score(score); // ← оноогоо Ufeed-д хадгална
         const s = document.getElementById("start");
         s.innerHTML = "<h1>Оноо: " + score + "</h1><button id='go'>Дахин</button>";
         s.style.display = "grid";

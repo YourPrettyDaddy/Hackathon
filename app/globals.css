@@ -378,3 +378,8 @@ button { cursor: pointer; }
 @keyframes toast-out { to { opacity: 0; transform: translateX(16px) scale(0.98); } }
 @media (max-width: 640px) { .toaster { top: 12px; right: 50%; transform: translateX(50%); justify-items: center; } }
 @media (prefers-reduced-motion: reduce) { .toast-item, .toast-item[data-leaving="true"] { animation-name: fade; animation-duration: 160ms; } .toast-item[data-leaving="true"] { opacity: 0; } }
+
+/* Ufeed logo (public/brand) */
+.brand-logo { display: block; height: 30px; width: auto; }
+.brand-mark.brand-mark-img { background: none; padding: 0; object-fit: contain; color: transparent; }
+.auth-aside .brand-mark.brand-mark-img { background: #fff; padding: 4px; }

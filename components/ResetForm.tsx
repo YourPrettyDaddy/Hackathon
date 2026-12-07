@@ -76,7 +76,7 @@ export default function ResetForm() {
   return (
     <>
       <h1>Нууц үг сэргээх</h1>
-      <p className="sub">infosys-ээр өөрийгөө баталгаажуулаад UFE Hub-ийн шинэ нууц үг тохируулна.</p>
+      <p className="sub">infosys-ээр өөрийгөө баталгаажуулаад Ufeed-ийн шинэ нууц үг тохируулна.</p>
 
       <form onSubmit={onSubmit} noValidate>
         {formErr && (
@@ -93,7 +93,7 @@ export default function ResetForm() {
           {fieldErr("studentCode") && <span className="error-text" role="alert">{fieldErr("studentCode")}</span>}
         </div>
         {pw("infosysPassword", "infosys-ийн нууц үг", "Зөвхөн таныг шалгахад нэг удаа ашиглана, хадгалахгүй.", "off")}
-        {pw("newPassword", "UFE Hub-ийн шинэ нууц үг", "Хамгийн багадаа 8 тэмдэгт.", "new-password")}
+        {pw("newPassword", "Ufeed-ийн шинэ нууц үг", "Хамгийн багадаа 8 тэмдэгт.", "new-password")}
         <button className="btn btn-primary btn-block" disabled={loading}>
           {loading && <span className="spinner" aria-hidden="true" />}
           Нууц үг шинэчлэх
