@@ -41,6 +41,8 @@ function matches(p: Person, query: string) {
   return words.some((w) => hay.includes(w.length > 4 ? w.slice(0, w.length - 2) : w));
 }
 
+type SkillTab = "me" | "projects" | "people";
+
 export default function Skills({ me }: { me: PublicUser }) {
   const router = useRouter();
   const [data, setData] = useState<Data | null>(null);
@@ -48,6 +50,19 @@ export default function Skills({ me }: { me: PublicUser }) {
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState<Modal>(null);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  // The page is split into tabs; the choice lives in ?tab= so links and refresh keep it.
+  const [tab, setTabState] = useState<SkillTab>("me");
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "projects" || t === "people") setTabState(t);
+  }, []);
+  const setTab = (t: SkillTab) => {
+    setTabState(t);
+    const u = new URL(window.location.href);
+    if (t === "me") u.searchParams.delete("tab");
+    else u.searchParams.set("tab", t);
+    window.history.replaceState(null, "", u.pathname + u.search);
+  };
 
   const load = useCallback(() => api<Data>("/api/skills").then(setData).catch((e) => setStatus({ ok: false, text: e.message })), []);
   useEffect(() => {
@@ -118,6 +133,20 @@ export default function Skills({ me }: { me: PublicUser }) {
           </div>
         )}
 
+        <div className="utabs sk-tabs" role="tablist" aria-label="Ур чадварын хэсгүүд">
+          <button role="tab" id="sk-tab-me" aria-selected={tab === "me"} aria-controls="sk-panel" onClick={() => setTab("me")}>
+            <Award size={15} aria-hidden="true" /> Ур чадвар
+          </button>
+          <button role="tab" id="sk-tab-projects" aria-selected={tab === "projects"} aria-controls="sk-panel" onClick={() => setTab("projects")}>
+            <Rocket size={15} aria-hidden="true" /> Баг хайж буй төслүүд {data.openProjects.length > 0 && <span className="count">{data.openProjects.length}</span>}
+          </button>
+          <button role="tab" id="sk-tab-people" aria-selected={tab === "people"} aria-controls="sk-panel" onClick={() => setTab("people")}>
+            <Users size={15} aria-hidden="true" /> Холбогдох {data.people.length > 0 && <span className="count">{data.people.length}</span>}
+          </button>
+        </div>
+
+        <div id="sk-panel" role="tabpanel" aria-labelledby={`sk-tab-${tab}`} className="sk-panel">
+        {tab === "me" && (<>
         <div className="skills-top">
           <section className="card sk-profile" aria-label="Миний профайл">
             <div className="sk-who">
@@ -178,18 +207,29 @@ export default function Skills({ me }: { me: PublicUser }) {
             </button>
           </div>
         </section>
+        </>)}
 
-        {data.openProjects.length > 0 && (
+        {tab === "projects" && (
           <section aria-labelledby="sk-open">
-            <h2 id="sk-open" className="sk-h2"><Rocket size={17} aria-hidden="true" /> Баг хайж буй төслүүд <small>{data.openProjects.length}</small></h2>
-            <div className="project-grid">
-              {data.openProjects.map((p) => (
-                <OpenProjectCard key={p.id} project={p} onJoin={() => setModal({ kind: "join", project: p })} />
-              ))}
-            </div>
+            <h2 id="sk-open" className="sk-h2 sr-only">Баг хайж буй төслүүд</h2>
+            {data.openProjects.length === 0 ? (
+              <div className="blank">
+                <span className="blank-icon" aria-hidden="true"><Rocket size={24} /></span>
+                <strong>Одоогоор баг хайж буй төсөл алга</strong>
+                <p>Өөрийн төсөлдөө хэрэгтэй үүргээ нэмбэл бусад оюутнууд энд харж, нэгдэх хүсэлт илгээнэ.</p>
+                <button className="btn btn-soft small" onClick={() => setTab("me")}>Миний төслүүд рүү</button>
+              </div>
+            ) : (
+              <div className="project-grid">
+                {data.openProjects.map((p) => (
+                  <OpenProjectCard key={p.id} project={p} onJoin={() => setModal({ kind: "join", project: p })} />
+                ))}
+              </div>
+            )}
           </section>
         )}
 
+        {tab === "people" && (
         <section aria-labelledby="sk-people">
           <div className="sk-people-head">
             <h2 id="sk-people" className="sk-h2"><Users size={17} aria-hidden="true" /> Холбогдох <small>{people.length}/{data.people.length}</small></h2>
@@ -233,6 +273,8 @@ export default function Skills({ me }: { me: PublicUser }) {
             </div>
           )}
         </section>
+        )}
+        </div>
 
         {data.demoReset && (
           <footer className="sk-demo">

@@ -249,3 +249,13 @@
 .search-nap { position: absolute; right: 8px; top: -38px; z-index: 1; pointer-events: none; }
 .search-box input { padding-right: 76px; }
 @media (max-width: 640px) { .search-nap { display: none; } .search-box input { padding-right: 14px; } }
+
+/* Tabs: Ур чадвар · Баг хайж буй төслүүд · Холбогдох */
+.sk-tabs { margin: 4px 0 18px; overflow-x: auto; scrollbar-width: none; }
+.sk-tabs button { flex: none; white-space: nowrap; }
+.sk-tabs button svg { flex: none; }
+.sk-panel { display: grid; gap: 24px; }
+@media (max-width: 640px) {
+  .sk-tabs button { flex: 1 1 0; justify-content: center; padding: 10px 6px; }
+  .sk-tabs button svg { display: none; }
+}
