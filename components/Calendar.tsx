@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarPlus, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Link2, MapPin, Plus, SearchCheck, Trash2 } from "lucide-react";
 import { api, WEEKDAYS, ymd } from "@/lib/client";
 import InfosysPanel from "./InfosysPanel";
+import { classOnDate } from "@/lib/infosys-map";
 import { exportCalendar, parseScheduleWorkbook } from "@/lib/schedule-xlsx";
 
-type ClassRow = { id: number; title: string; code: string; kind: string; weekday: number; start_time: string; end_time: string; room: string; teacher: string };
+type ClassRow = { id: number; title: string; code: string; kind: string; weekday: number; start_time: string; end_time: string; room: string; teacher: string; valid_from?: string | null; valid_to?: string | null };
 type EventRow = { id: number; exam_id: number | null; title: string; kind: string; date: string; start_time: string; end_time: string; location: string; note: string };
 
 const KIND: Record<string, string> = { lecture: "Лекц", seminar: "Семинар", lab: "Лаб", exam: "Шалгалт", deadline: "Хугацаа", event: "Үйл явдал" };
@@ -53,7 +54,7 @@ export default function Calendar() {
   }, [events]);
 
   const selDate = new Date(selected + "T00:00:00");
-  const dayClasses = classes.filter((c) => c.weekday === weekdayOf(selDate));
+  const dayClasses = classes.filter((c) => c.weekday === weekdayOf(selDate) && classOnDate(c, selected));
   const dayEvents = eventsByDate.get(selected) ?? [];
 
   async function remove(type: "class" | "event", id: number) {
@@ -170,7 +171,7 @@ export default function Calendar() {
               {days.map((d) => {
                 const key = ymd(d);
                 const evs = eventsByDate.get(key) ?? [];
-                const cls = classes.filter((c) => c.weekday === weekdayOf(d));
+                const cls = classes.filter((c) => c.weekday === weekdayOf(d) && classOnDate(c, key));
                 const chips = [
                   ...evs.map((e) => ({ id: `e${e.id}`, kind: e.kind, label: e.title, hint: e.title })),
                   ...cls.map((c) => ({ id: `c${c.id}`, kind: "class", label: c.code || c.title, hint: `${c.start_time}–${c.end_time} ${c.title}` })),

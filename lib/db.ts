@@ -214,6 +214,12 @@ function open() {
   // classes.source: 'manual' rows are the student's own; 'infosys' rows are replaced on every sync.
   const classCols = db.prepare("PRAGMA table_info(classes)").all() as { name: string }[];
   if (!classCols.some((c) => c.name === "source")) db.exec("ALTER TABLE classes ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
+  // Optional term range (YYYY-MM-DD) — a weekly class only shows on dates inside it. NULL = open-ended.
+  if (!classCols.some((c) => c.name === "valid_from")) db.exec("ALTER TABLE classes ADD COLUMN valid_from TEXT");
+  if (!classCols.some((c) => c.name === "valid_to")) db.exec("ALTER TABLE classes ADD COLUMN valid_to TEXT");
+  const linkCols = db.prepare("PRAGMA table_info(infosys_links)").all() as { name: string }[];
+  if (!linkCols.some((c) => c.name === "term_from"))
+    db.exec("ALTER TABLE infosys_links ADD COLUMN term_from TEXT; ALTER TABLE infosys_links ADD COLUMN term_to TEXT; ALTER TABLE infosys_links ADD COLUMN term_semester INTEGER;");
   return db;
 }
 
@@ -270,6 +276,7 @@ export function areFriends(a: number, b: number) {
 export type ClassRow = {
   id: number; title: string; code: string; kind: string; weekday: number;
   start_time: string; end_time: string; room: string; teacher: string;
+  source: string; valid_from: string | null; valid_to: string | null;
 };
 export type EventRow = {
   id: number; exam_id: number | null; title: string; kind: string; date: string;
@@ -303,8 +310,9 @@ export function addClass(userId: number, c: Record<string, unknown>, source: "ma
   if (end <= start) return "Дуусах цаг эхлэх цагаас хойш байх ёстой.";
   const kind = ["lecture", "seminar", "lab"].includes(str(c.kind)) ? str(c.kind) : "lecture";
   const info = db
-    .prepare("INSERT INTO classes (user_id, title, code, kind, weekday, start_time, end_time, room, teacher, source) VALUES (?,?,?,?,?,?,?,?,?,?)")
-    .run(userId, title, str(c.code, 20).toUpperCase(), kind, weekday, start, end, str(c.room, 60), str(c.teacher, 80), source);
+    .prepare("INSERT INTO classes (user_id, title, code, kind, weekday, start_time, end_time, room, teacher, source, valid_from, valid_to) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run(userId, title, str(c.code, 20).toUpperCase(), kind, weekday, start, end, str(c.room, 60), str(c.teacher, 80), source,
+      DATE_RE.test(str(c.valid_from, 10)) ? str(c.valid_from, 10) : null, DATE_RE.test(str(c.valid_to, 10)) ? str(c.valid_to, 10) : null);
   return Number(info.lastInsertRowid);
 }
 

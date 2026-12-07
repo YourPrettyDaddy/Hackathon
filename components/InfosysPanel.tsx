@@ -10,6 +10,7 @@ type Status =
   | {
       connected: true; studentCode: string; name: string; profession: string; semesters: Semester[];
       lastSync: string | null; lastSemester: number | null; imported: number;
+      termFrom: string | null; termTo: string | null;
     };
 type SyncResult = Status & { semesterName: string; added: number; replaced: number };
 
@@ -18,12 +19,16 @@ export default function InfosysPanel({ onImported }: { onImported: () => void })
   const [st, setSt] = useState<Status | null>(null);
   const [form, setForm] = useState({ username: "", password: "" });
   const [semester, setSemester] = useState<string>("");
-  const [busy, setBusy] = useState<"" | "connect" | "sync" | "disconnect">("");
+  const [busy, setBusy] = useState<"" | "connect" | "sync" | "disconnect" | "term">("");
+  const [term, setTerm] = useState({ from: "", to: "" });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     api<Status>("/api/infosys").then(setSt).catch((e) => setMsg({ ok: false, text: e.message }));
   }, []);
+  useEffect(() => {
+    if (st?.connected) setTerm({ from: st.termFrom ?? "", to: st.termTo ?? "" });
+  }, [st]);
   useEffect(() => {
     if (st?.connected && !semester) setSemester(st.lastSemester ? String(st.lastSemester) : "");
   }, [st, semester]);
@@ -61,6 +66,21 @@ export default function InfosysPanel({ onImported }: { onImported: () => void })
       await sync(""); // newest semester that has lessons
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
+      setBusy("");
+    }
+  }
+
+  async function saveTerm(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("term");
+    setMsg(null);
+    try {
+      setSt(await api<Status>("/api/infosys", "POST", { action: "term", ...term }));
+      setMsg({ ok: true, text: `Хичээл ${term.from} – ${term.to} хооронд календарьт харагдана.` });
+      onImported();
+    } catch (err) {
+      setMsg({ ok: false, text: (err as Error).message });
+    } finally {
       setBusy("");
     }
   }
@@ -133,6 +153,22 @@ export default function InfosysPanel({ onImported }: { onImported: () => void })
           </button>
           {st.lastSync && <small className="cal-none" style={{ alignSelf: "end" }}>Сүүлд татсан: {st.lastSync.slice(0, 16)} UTC · {st.imported} цаг</small>}
         </div>
+      )}
+
+      {st?.connected && st.imported > 0 && (
+        <form className="form-actions" style={{ justifyContent: "flex-start" }} onSubmit={saveTerm}>
+          <label className="field">
+            <span>Хичээл эхлэх</span>
+            <input className="input" type="date" value={term.from} onChange={(e) => setTerm({ ...term, from: e.target.value })} required disabled={!!busy} />
+          </label>
+          <label className="field">
+            <span>Хичээл дуусах (шалгалтын 7 хоногоос өмнө)</span>
+            <input className="input" type="date" value={term.to} min={term.from || undefined} onChange={(e) => setTerm({ ...term, to: e.target.value })} required disabled={!!busy} />
+          </label>
+          <button className="btn btn-secondary" style={{ alignSelf: "end" }} disabled={!!busy || (term.from === (st.termFrom ?? "") && term.to === (st.termTo ?? ""))}>
+            {busy === "term" ? <span className="spinner" aria-hidden="true" /> : null} Хугацаа хадгалах
+          </button>
+        </form>
       )}
     </section>
   );

@@ -57,3 +57,17 @@ assert.deepEqual(slotsToClasses({ data: [{ dayId: 0, startTime: "", finishTime: 
 
 console.log("infosys-map: all assertions passed");
 for (const c of out) console.log(`  ${c.weekday} ${c.start}-${c.end} ${c.code} ${c.title} [${c.kind}] ${c.room} ${c.teacher}`);
+
+// ---- term dates
+import { defaultTerm, classOnDate } from "../lib/infosys-map.ts";
+assert.deepEqual(defaultTerm("2026-2027, намрын улирал"), { from: "2026-09-01", to: "2026-12-21" }, "autumn = 16 weeks");
+assert.deepEqual(defaultTerm("2026-2027, намрын улирал", ["2026-12-23", "2026-12-21", "bad"]), { from: "2026-09-01", to: "2026-12-20" }, "ends the day before the first final");
+assert.deepEqual(defaultTerm("2026-2027, намрын улирал", ["2026-09-10"]), { from: "2026-09-01", to: "2026-12-21" }, "early exam ignored");
+assert.deepEqual(defaultTerm("2026-2027, хаврын улирал"), { from: "2027-01-26", to: "2027-05-17" });
+assert.deepEqual(defaultTerm("2025-2026, зуны улирал"), { from: "2026-06-15", to: "2026-07-19" }, "summer = 5 weeks");
+assert.equal(defaultTerm("Something else"), null);
+assert.equal(classOnDate({ valid_from: "2026-09-01", valid_to: "2026-12-20" }, "2026-12-20"), true);
+assert.equal(classOnDate({ valid_from: "2026-09-01", valid_to: "2026-12-20" }, "2026-12-21"), false);
+assert.equal(classOnDate({ valid_from: "2026-09-01", valid_to: "2026-12-20" }, "2026-08-31"), false);
+assert.equal(classOnDate({}, "2030-01-01"), true, "manual classes are open-ended");
+console.log("term dates: all assertions passed");

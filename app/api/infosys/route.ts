@@ -1,12 +1,15 @@
 import { addClass, db } from "@/lib/db";
 import { ApiError, bad, route, text } from "@/lib/api";
 import { getSchedule, getSemesters, getToken, InfosysError, login, seal, unseal, type Semester } from "@/lib/infosys";
-import { slotsToClasses } from "@/lib/infosys-map";
+import { defaultTerm, slotsToClasses, type Term } from "@/lib/infosys-map";
 
 type Link = {
   enc_cookie: string; semesters: string; student_code: string; student_name: string; profession: string;
   last_sync: string | null; last_semester: number | null; connected_at: string;
+  term_from: string | null; term_to: string | null; term_semester: number | null;
 };
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const getLink = (userId: number) => db.prepare("SELECT * FROM infosys_links WHERE user_id = ?").get(userId) as Link | undefined;
 
@@ -19,6 +22,7 @@ function status(userId: number) {
     studentCode: l.student_code, name: l.student_name, profession: l.profession,
     semesters: JSON.parse(l.semesters) as Semester[],
     lastSync: l.last_sync, lastSemester: l.last_semester, imported,
+    termFrom: l.term_from, termTo: l.term_to,
   };
 }
 
@@ -83,6 +87,17 @@ export const POST = route(async ({ user, body }) => {
       }
 
       const rows = slotsToClasses(sched);
+      const semesterName = semesters.find((s) => s.id === picked)?.semesterName ?? "";
+      // Keep a term the student edited for this semester; otherwise derive it (ends before their first final exam).
+      let term: Term | null =
+        link.term_semester === picked && link.term_from && link.term_to ? { from: link.term_from, to: link.term_to } : null;
+      if (!term) {
+        const codes = [...new Set(rows.map((r) => r.code.replace(/\s/g, "").toUpperCase()))];
+        const finals = codes.length
+          ? (db.prepare(`SELECT date FROM exam_schedule WHERE REPLACE(UPPER(code), ' ', '') IN (${codes.map(() => "?").join(",")})`).all(...codes) as { date: string }[]).map((r) => r.date)
+          : [];
+        term = defaultTerm(semesterName, finals);
+      }
       let replaced = 0;
       db.transaction(() => {
         db.prepare("DELETE FROM classes WHERE user_id = ? AND source = 'infosys'").run(user.id);
@@ -94,21 +109,38 @@ export const POST = route(async ({ user, body }) => {
           for (const code of new Set(rows.map((r) => r.code.toUpperCase()))) replaced += byCode.run(user.id, code).changes;
           for (const r of rows) replaced += byTime.run(user.id, r.weekday, r.end, r.start).changes;
         }
-        for (const r of rows) addClass(user.id, r, "infosys");
+        for (const r of rows) addClass(user.id, { ...r, valid_from: term?.from, valid_to: term?.to }, "infosys");
         db.prepare(
           `UPDATE infosys_links SET enc_cookie = ?, student_code = ?, student_name = ?, profession = ?,
-             last_sync = datetime('now'), last_semester = ? WHERE user_id = ?`
-        ).run(seal(t.cookie), text(sched.studentCode, 20), text(sched.name, 80), text(sched.profession, 120), picked, user.id);
+             last_sync = datetime('now'), last_semester = ?, term_from = ?, term_to = ?, term_semester = ? WHERE user_id = ?`
+        ).run(seal(t.cookie), text(sched.studentCode, 20), text(sched.name, 80), text(sched.profession, 120), picked,
+          term?.from ?? null, term?.to ?? null, term ? picked : null, user.id);
       })();
       return {
         ...status(user.id),
         semesterId: picked,
-        semesterName: semesters.find((s) => s.id === picked)?.semesterName ?? "",
+        semesterName,
         added: rows.length,
         replaced,
         lessons: (sched.myCurrentLessons ?? []).map((l) => ({ code: l.lessonCode, name: l.lessonName, credit: l.credit ?? null })),
       };
     });
+  }
+
+  if (body.action === "term") {
+    // { action: "term", from, to } — set the class period for the imported timetable.
+    const link = getLink(user.id);
+    if (!link) bad("Эхлээд infosys-тэй холбогдоно уу.", 409);
+    const from = text(body.from, 10);
+    const to = text(body.to, 10);
+    if (!DATE_RE.test(from) || !DATE_RE.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to)))
+      bad("Огноог ЖЖЖЖ-СС-ӨӨ хэлбэрээр оруулна уу.");
+    if (to < from) bad("Дуусах огноо эхлэх огнооноос хойш байх ёстой.");
+    db.transaction(() => {
+      db.prepare("UPDATE classes SET valid_from = ?, valid_to = ? WHERE user_id = ? AND source = 'infosys'").run(from, to, user.id);
+      db.prepare("UPDATE infosys_links SET term_from = ?, term_to = ?, term_semester = last_semester WHERE user_id = ?").run(from, to, user.id);
+    })();
+    return status(user.id);
   }
 
   bad("Буруу хүсэлт.");

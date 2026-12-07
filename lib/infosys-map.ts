@@ -74,3 +74,41 @@ export function slotsToClasses(s: InfosysSchedule): HubClass[] {
   }
   return out.sort((a, b) => a.weekday - b.weekday || a.start.localeCompare(b.start));
 }
+
+// ---------------------------------------------------------------- term (semester) date range
+// БСЗБЖ 2.5: autumn/spring = 16 weeks, winter/summer = 5 weeks. Exact 2026-27 start dates are not
+// published in our sources, so these starts are defaults the student can edit in the calendar.
+const DAY = 86_400_000;
+const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+const utc = (d: string) => Date.parse(d + "T00:00:00Z");
+
+export type Term = { from: string; to: string };
+
+/**
+ * Default class period for an infosys semester name like "2026-2027, намрын улирал".
+ * When the student's final exams are known, classes stop the day before the first one.
+ */
+export function defaultTerm(semesterName: string, finalExamDates: string[] = []): Term | null {
+  const m = semesterName.match(/(\d{4})\s*-\s*(\d{4})/);
+  if (!m) return null;
+  const [y1, y2] = [m[1], m[2]];
+  const n = semesterName.toLocaleLowerCase("mn");
+  let from: string, weeks: number;
+  if (n.includes("намар") || n.includes("намрын")) [from, weeks] = [`${y1}-09-01`, 16];
+  else if (n.includes("хавар") || n.includes("хаврын")) [from, weeks] = [`${y2}-01-26`, 16];
+  else if (n.includes("өвөл") || n.includes("өвлийн")) [from, weeks] = [`${y2}-01-02`, 5];
+  else if (n.includes("зун") || n.includes("зуны")) [from, weeks] = [`${y2}-06-15`, 5];
+  else return null;
+  let to = iso(utc(from) + weeks * 7 * DAY - DAY);
+  // Finals must fall after at least 4 teaching weeks and within ~6 weeks of the nominal end to count.
+  const finals = finalExamDates
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .filter((d) => utc(d) >= utc(from) + 28 * DAY && utc(d) <= utc(to) + 42 * DAY)
+    .sort();
+  if (finals.length) to = iso(utc(finals[0]) - DAY);
+  return { from, to };
+}
+
+/** True when a weekly class is held on `date` (YYYY-MM-DD); open-ended ranges always match. */
+export const classOnDate = (c: { valid_from?: string | null; valid_to?: string | null }, date: string) =>
+  (!c.valid_from || date >= c.valid_from) && (!c.valid_to || date <= c.valid_to);
