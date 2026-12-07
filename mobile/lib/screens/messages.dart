@@ -407,7 +407,10 @@ class _ChatThreadState extends State<ChatThread> {
     try {
       final raw = await E2E.I.openChatKey(enc, (id) {
         final m = _members.where((m) => m['id'] == id);
-        return m.isEmpty ? null : m.first['pubkey'] as String?;
+        if (m.isNotEmpty) return m.first['pubkey'] as String?;
+        // The wrapper has since left the chat: the server sends their key along (same as the web).
+        final w = widget.chat['wrapper'] as Map<String, dynamic>?;
+        return w != null && w['id'] == id ? w['pubkey'] as String? : null;
       });
       _key = raw;
       _deliverPending(raw);
