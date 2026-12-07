@@ -1,4 +1,5 @@
 import { CalendarDays, FileCheck2, MessagesSquare } from "lucide-react";
+import ThemeToggle from "./ThemeToggle";
 
 export function Brand() {
   return (
@@ -28,6 +29,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <small style={{ color: "#9fb2ec", position: "relative", zIndex: 1 }}>Санхүү, эдийн засгийн их сургуулийн оюутан, багш нарт</small>
       </aside>
       <main className="auth-main">
+        <ThemeToggle className="icon-btn round theme-btn auth-theme" />
         <div className="auth-card">{children}</div>
       </main>
     </div>

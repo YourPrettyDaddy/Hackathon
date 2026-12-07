@@ -1,20 +1,33 @@
 import { db, notify, PUB } from "@/lib/db";
 import { bad, image, route, text } from "@/lib/api";
+import { access, departmentRow } from "@/lib/community";
 
-type PostRow = { id: number; user_id: number; cohort_id: number | null; cohort_name: string | null; content: string; image: string; mentions: string; created_at: string };
+type PostRow = {
+  id: number; user_id: number; cohort_id: number | null; cohort_name: string | null; content: string; image: string; mentions: string; created_at: string;
+  department_id: number | null; dept_name: string | null; dept_short: string | null;
+};
 
-export const GET = route(({ user }) => {
-  // Campus-wide posts plus posts of the classes this user teaches or belongs to.
+/**
+ * Campus-wide posts (including those made in departments) plus posts of the user's classes.
+ * `?department=<id>` gives one department's posts.
+ */
+export const GET = route(({ user, req }) => {
+  const q = new URL(req.url).searchParams;
+  const dept = Number(q.get("department")) || 0;
+  const where = dept
+    ? "p.department_id = @dept"
+    : `p.cohort_id IS NULL
+          OR c.teacher_id = @me
+          OR p.cohort_id IN (SELECT cohort_id FROM cohort_members WHERE user_id = @me)`;
   const posts = db
     .prepare(
-      `SELECT p.*, c.name AS cohort_name, ${PUB.replace(/u\.id/, "u.id AS author_id")}
-       FROM posts p JOIN users u ON u.id = p.user_id LEFT JOIN cohorts c ON c.id = p.cohort_id
-       WHERE p.cohort_id IS NULL
-          OR c.teacher_id = @me
-          OR p.cohort_id IN (SELECT cohort_id FROM cohort_members WHERE user_id = @me)
+      `SELECT p.*, c.name AS cohort_name, d.name AS dept_name, d.short AS dept_short,
+              ${PUB.replace(/u\.id/, "u.id AS author_id")}
+       FROM posts p JOIN users u ON u.id = p.user_id LEFT JOIN cohorts c ON c.id = p.cohort_id LEFT JOIN departments d ON d.id = p.department_id
+       WHERE ${where}
        ORDER BY p.id DESC LIMIT 60`
     )
-    .all({ me: user.id }) as (PostRow & Record<string, unknown>)[];
+    .all(dept ? { dept } : { me: user.id }) as (PostRow & Record<string, unknown>)[];
   if (!posts.length) return { posts: [] };
 
   const ids = posts.map((p) => p.id).join(","); // integers from our own query
@@ -36,6 +49,7 @@ export const GET = route(({ user }) => {
       return {
         id: p.id, content: p.content, image: p.image, created_at: p.created_at,
         cohort: p.cohort_id ? { id: p.cohort_id, name: p.cohort_name } : null,
+        department: p.department_id ? { id: p.department_id, name: p.dept_name, short: p.dept_short } : null,
         mentions: (JSON.parse(p.mentions) as number[]).map((id) => ({ id, username: names.get(id) ?? "?" })),
         author: { id: p.author_id, username: p.username, student_code: p.student_code, avatar: p.avatar, role: p.role },
         reactions: counts,
@@ -51,6 +65,14 @@ export const POST = route(({ user, body }) => {
   const content = text(body.content, 3000);
   const img = image(body.image);
   if (!content && !img) bad("Нийтлэлээ бичнэ үү.");
+
+  // A post in a department: allowed by its posting rule, shown in the main feed too.
+  if (body.departmentId) {
+    const dept = departmentRow(Number(body.departmentId));
+    if (access(user, dept) !== "post") bad("Энэ тэнхимд зөвхөн багш болон зөвшөөрөгдсөн хүмүүс пост оруулна.", 403);
+    const info = db.prepare("INSERT INTO posts (user_id, department_id, content, image, mentions) VALUES (?,?,?,?,'[]')").run(user.id, dept.id, content, img);
+    return { id: Number(info.lastInsertRowid) };
+  }
 
   let cohortId: number | null = null;
   let mentions: number[] = [];

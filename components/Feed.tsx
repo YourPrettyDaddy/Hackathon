@@ -1,14 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Heart, ImagePlus, Laugh, Lightbulb, MessageCircle, Megaphone, Send, ThumbsUp, Trash2, X } from "lucide-react";
+import { Building2, Heart, ImagePlus, Laugh, Lightbulb, MessageCircle, Megaphone, Send, ThumbsUp, Trash2, X } from "lucide-react";
 import Avatar from "./Avatar";
 import { api, resizeImage, timeAgo, type PublicUser } from "@/lib/client";
 
 type Comment = { id: number; user_id: number; username: string; avatar: string; content: string; created_at: string };
-type Post = {
+export type Post = {
   id: number; content: string; image: string; created_at: string; mine: boolean;
   cohort: { id: number; name: string } | null;
+  department: { id: number; name: string; short: string } | null;
   mentions: { id: number; username: string }[];
   author: PublicUser;
   reactions: Record<string, number>;
@@ -146,7 +148,8 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
   );
 }
 
-function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: () => void }) {
+/** `onModerate`: a teacher removing someone else's post (in a department). */
+export function PostCard({ post, me, reload, onModerate }: { post: Post; me: PublicUser; reload: () => void; onModerate?: () => void }) {
   const [showComments, setShowComments] = useState(post.comments.length > 0 && post.comments.length <= 2);
   const [comment, setComment] = useState("");
   const [mine, setMine] = useState(post.myReaction);
@@ -198,10 +201,17 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
             {post.cohort && <> · <Megaphone size={13} aria-hidden="true" /> {post.cohort.name}</>}
           </div>
         </div>
-        {post.mine && (
+        {post.mine ? (
           <button className="icon-btn" onClick={remove} aria-label="Нийтлэл устгах" title="Устгах"><Trash2 size={17} /></button>
-        )}
+        ) : onModerate ? (
+          <button className="icon-btn" onClick={onModerate} aria-label="Нийтлэлийг хасах (багш)" title="Хасах (багш)"><Trash2 size={17} /></button>
+        ) : null}
       </header>
+      {post.department && (
+        <Link href={`/community/${post.department.id}`} className="post-place">
+          <Building2 size={13} aria-hidden="true" /> {post.department.name}
+        </Link>
+      )}
 
       {post.content && <p className="post-body">{post.content}</p>}
       {post.mentions.length > 0 && (

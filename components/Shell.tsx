@@ -4,11 +4,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Bell, BookOpen, CalendarDays, ChevronDown, FileText, GraduationCap, LogOut, Menu, MessageCircle, Newspaper,
+  Bell, BookOpen, Building2, CalendarDays, ChevronDown, FileText, Gamepad2, GraduationCap, LogOut, Menu, MessageCircle, Newspaper,
   Search, Settings, Sparkles, UserPlus, Users, X, type LucideIcon,
 } from "lucide-react";
 import Avatar from "./Avatar";
 import Rightbar from "./Rightbar";
+import ThemeToggle from "./ThemeToggle";
 import { api, timeAgo, type PublicUser } from "@/lib/client";
 import { forgetIdentity } from "@/lib/e2e";
 
@@ -25,11 +26,13 @@ const GROUPS: { label?: string; divider?: boolean; items: NavItem[] }[] = [
       { href: "/calendar", label: "Календарь", icon: CalendarDays },
       { href: "/documents", label: "Баримт бичиг", short: "Баримт", icon: FileText },
       { href: "/chat", label: "AI туслах", short: "AI", icon: Sparkles },
+      { href: "/games", label: "Тоглоом", icon: Gamepad2 },
     ],
   },
   {
     label: "Сургууль",
     items: [
+      { href: "/community", label: "Хамт олон", short: "Тэнхим", icon: Building2 },
       { href: "/friends", label: "Найзууд", icon: Users },
       { href: "/handbook", label: "Журам, стандарт", short: "Журам", icon: BookOpen },
       { href: "/teacher", label: "Багшийн хэсэг", short: "Багш", icon: GraduationCap, teacherOnly: true },
@@ -39,7 +42,7 @@ const GROUPS: { label?: string; divider?: boolean; items: NavItem[] }[] = [
 ];
 
 /** Pages that need the full width between the bars, so the right bar steps aside. */
-const WIDE = ["/calendar", "/documents"];
+const WIDE = ["/calendar", "/documents", "/games/make"];
 
 export default function Shell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -110,6 +113,7 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
           <SearchBox />
         </div>
         <div className="tb-side tb-actions" ref={actionsRef}>
+          <ThemeToggle />
           <button className="icon-btn round" onClick={toggleBell} aria-label={`Мэдэгдэл${notes.unread ? ` (${notes.unread} шинэ)` : ""}`} aria-expanded={panel === "bell"}>
             <Bell size={19} />
             {notes.unread > 0 && <span className="dot" aria-hidden="true" />}
