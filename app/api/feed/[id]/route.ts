@@ -1,3 +1,4 @@
+import "@/lib/post-extras";
 import { db, notify } from "@/lib/db";
 import { bad, id, route, text } from "@/lib/api";
 
@@ -20,6 +21,18 @@ function visiblePost(postId: number, userId: number) {
  */
 export const POST = route<{ id: string }>(({ user, params, body }) => {
   const post = visiblePost(id(params.id), user.id);
+  if ("vote" in body) {
+    const p = db.prepare("SELECT options FROM polls WHERE post_id = ?").get(post.id) as { options: string } | undefined;
+    if (!p) bad("Энэ нийтлэлд санал асуулга алга.", 404);
+    if (body.vote === null) db.prepare("DELETE FROM poll_votes WHERE post_id = ? AND user_id = ?").run(post.id, user.id);
+    else {
+      const n = (JSON.parse(p.options) as string[]).length;
+      if (!Number.isInteger(body.vote) || body.vote < 0 || body.vote >= n) bad("Буруу сонголт.");
+      db.prepare("INSERT INTO poll_votes (post_id, user_id, option) VALUES (?,?,?) ON CONFLICT (post_id, user_id) DO UPDATE SET option = excluded.option, voted_at = datetime('now')")
+        .run(post.id, user.id, body.vote);
+    }
+    return;
+  }
   if ("reaction" in body) {
     if (body.reaction === null) db.prepare("DELETE FROM post_reactions WHERE post_id = ? AND user_id = ?").run(post.id, user.id);
     else {

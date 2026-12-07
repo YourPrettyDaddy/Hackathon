@@ -240,7 +240,7 @@ function SearchBox() {
       <LottieArt src="/animations/snow-leopard-sleeping.json" size={84} className="search-nap" />
       <Search size={17} aria-hidden="true" />
       <label htmlFor="global-search" className="sr-only">Хайх</label>
-      <input id="global-search" type="search" autoComplete="off" placeholder="Хүн, оюутны код, журам хайх" value={q}
+      <input id="global-search" type="search" autoComplete="off" placeholder="Хүссэн зүйлээ хайгаарай…" value={q}
         onChange={(e) => setQ(e.target.value)} onFocus={() => setFocused(true)} onKeyDown={(e) => e.key === "Escape" && setFocused(false)} />
       {focused && found && (
         <div className="pop search-results">

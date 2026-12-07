@@ -1,6 +1,7 @@
 import { db, notify, PUB } from "@/lib/db";
 import { bad, image, route, text } from "@/lib/api";
 import { access, departmentRow } from "@/lib/community";
+import { extrasFor } from "@/lib/post-extras";
 
 type PostRow = {
   id: number; user_id: number; cohort_id: number | null; cohort_name: string | null; content: string; image: string; mentions: string; created_at: string;
@@ -52,6 +53,8 @@ export const GET = route(({ user, req }) => {
     for (const r of db.prepare(`SELECT id, username FROM users WHERE id IN (${mentionIds.map(Number).join(",")})`).all() as { id: number; username: string }[])
       names.set(r.id, r.username);
 
+  const extras = extrasFor(posts.map((p) => p.id), user.id);
+
   return {
     posts: posts.map((p) => {
       const rs = reactions.filter((r) => r.post_id === p.id);
@@ -68,22 +71,48 @@ export const GET = route(({ user, req }) => {
         comments: comments.filter((c) => c.post_id === p.id).map((c) => withReactions(c as unknown as { id: number })),
         mine: p.user_id === user.id,
         saved: saved.has(p.id),
+        poll: extras.polls.get(p.id) ?? null,
+        file: extras.files.get(p.id) ?? null,
       };
     }),
   };
 });
 
+/** Poll options from the composer: 2–6 distinct, non-empty, up to 100 characters each. */
+function pollOptions(v: unknown): string[] | null {
+  if (v == null) return null;
+  if (!Array.isArray(v)) bad("Санал асуулга буруу байна.");
+  const opts = (v as unknown[]).map((o) => text(o, 100)).filter(Boolean);
+  if (opts.length < 2) bad("Санал асуулгад хамгийн багадаа 2 сонголт оруулна уу.");
+  if (opts.length > 6) bad("Санал асуулгад 6 хүртэл сонголт.");
+  if (new Set(opts.map((o) => o.toLowerCase())).size !== opts.length) bad("Сонголтууд давхардсан байна.");
+  return opts;
+}
+
 export const POST = route(({ user, body }) => {
   const content = text(body.content, 3000);
   const img = image(body.image);
-  if (!content && !img) bad("Нийтлэлээ бичнэ үү.");
+  const poll = pollOptions(body.poll);
+  const fileId = body.fileId == null ? null : Number(body.fileId);
+  if (fileId !== null) {
+    const f = db.prepare("SELECT id FROM uploads WHERE id = ? AND user_id = ? AND id NOT IN (SELECT file_id FROM posts WHERE file_id IS NOT NULL)").get(fileId, user.id);
+    if (!f) bad("Хавсаргасан файл олдсонгүй. Дахин сонгоно уу.");
+  }
+  if (poll && !content) bad("Санал асуулгын асуултаа бичнэ үү.");
+  if (!content && !img && fileId === null) bad("Нийтлэлээ бичнэ үү.");
+  // Poll + file are attached after the post row exists (both branches below).
+  const attach = (postId: number) => {
+    if (fileId !== null) db.prepare("UPDATE posts SET file_id = ? WHERE id = ?").run(fileId, postId);
+    if (poll) db.prepare("INSERT INTO polls (post_id, options) VALUES (?, ?)").run(postId, JSON.stringify(poll));
+    return { id: postId };
+  };
 
   // A post in a department: allowed by its posting rule, shown in the main feed too.
   if (body.departmentId) {
     const dept = departmentRow(Number(body.departmentId));
     if (access(user, dept) !== "post") bad("Энэ тэнхимд зөвхөн багш болон зөвшөөрөгдсөн хүмүүс пост оруулна.", 403);
     const info = db.prepare("INSERT INTO posts (user_id, department_id, content, image, mentions) VALUES (?,?,?,?,'[]')").run(user.id, dept.id, content, img);
-    return { id: Number(info.lastInsertRowid) };
+    return attach(Number(info.lastInsertRowid));
   }
 
   let cohortId: number | null = null;
@@ -99,5 +128,5 @@ export const POST = route(({ user, body }) => {
       notify(m, mentions.includes(m) ? `${user.username} таныг «${cohort.name}» ангийн зарлалд дурдлаа: ${short}` : `${user.username} «${cohort.name}» ангид зарлал нийтэллээ: ${short}`, "/feed");
   }
   const info = db.prepare("INSERT INTO posts (user_id, cohort_id, content, image, mentions) VALUES (?,?,?,?,?)").run(user.id, cohortId, content, img, JSON.stringify(mentions));
-  return { id: Number(info.lastInsertRowid) };
+  return attach(Number(info.lastInsertRowid));
 });

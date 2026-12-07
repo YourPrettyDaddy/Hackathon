@@ -246,7 +246,8 @@
 /* The sleeping snow leopard napping on the top edge of the search box (top bar). The art box is
    84px; the leopard fills roughly its middle band (y 37–72%), so the box is lifted until the
    leopard's back reaches the top of the window and its belly rests on the input's edge. */
-.search-nap { position: absolute; right: 8px; top: -38px; z-index: 1; pointer-events: none; }
+/* Now resting inside the box: centred vertically at its right end (leopard band ≈ y 37–72% of the 84px art). */
+.search-nap { position: absolute; right: 6px; top: calc(50% - 46px); z-index: 1; pointer-events: none; }
 .search-box input { padding-right: 76px; }
 @media (max-width: 640px) { .search-nap { display: none; } .search-box input { padding-right: 14px; } }
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Bookmark, Building2, CalendarDays, Check, GraduationCap, ImagePlus, ListFilter, Megaphone, MessageCircle, Newspaper, SearchX, SendHorizontal, SmilePlus, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
+import { BarChart3, Bookmark, Building2, CalendarDays, Check, Download, FileText, GraduationCap, ImagePlus, ListFilter, Megaphone, MessageCircle, Newspaper, Paperclip, Plus, SearchX, SendHorizontal, SmilePlus, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
 import Avatar from "./Avatar";
 import ProfileLink from "./ProfileLink";
 import StoriesBar from "./Stories";
@@ -23,6 +23,8 @@ export type Post = {
   reactions: Record<string, number>;
   myReaction: string | null;
   comments: Comment[];
+  poll: { options: { text: string; votes: number }[]; total: number; mine: number | null } | null;
+  file: { id: number; name: string; size: number; mime: string } | null;
 };
 type Cohort = { id: number; name: string; members: PublicUser[] };
 
@@ -219,14 +221,40 @@ export default function Feed({ me }: { me: PublicUser }) {
 function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]; onPosted: () => void }) {
   const [content, setContent] = useState("");
   const [image, setImage] = useState("");
+  const [file, setFile] = useState<{ id: number; name: string; size: number } | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [poll, setPoll] = useState<string[] | null>(null);
   const [cohortId, setCohortId] = useState(0);
   const [mentions, setMentions] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const docRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const cohort = cohorts.find((c) => c.id === cohortId);
-  const ready = !!content.trim() || !!image;
+  const pollOk = !poll || (!!content.trim() && poll.filter((o) => o.trim()).length >= 2);
+  const ready = (!!content.trim() || !!image || !!file) && pollOk && !uploading;
+
+  async function pickDoc(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (f.size > 15 * 1024 * 1024) return setError("Файл 15 MB-аас бага байх ёстой.");
+    setError("");
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", f);
+      const res = await fetch("/api/uploads", { method: "POST", body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Файл хуулж чадсангүй.");
+      setFile(data);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  }
 
   function autosize() {
     const ta = taRef.current;
@@ -252,9 +280,14 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
     setBusy(true);
     setError("");
     try {
-      await api("/api/feed", "POST", { content, image, cohortId: cohortId || undefined, mentions });
+      await api("/api/feed", "POST", {
+        content, image, cohortId: cohortId || undefined, mentions,
+        fileId: file?.id, poll: poll ? poll.map((o) => o.trim()).filter(Boolean) : undefined,
+      });
       setContent("");
       setImage("");
+      setFile(null);
+      setPoll(null);
       setMentions([]);
       requestAnimationFrame(autosize);
       onPosted();
@@ -271,7 +304,7 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
         <Avatar user={me} size={44} />
         <label htmlFor="post-input" className="sr-only">Нийтлэл бичих</label>
         <textarea id="post-input" ref={taRef} rows={1} maxLength={3000}
-          placeholder={cohort ? `«${cohort.name}» ангид зарлал бичих…` : "Ангийнхантайгаа юм хуваалцаарай…"}
+          placeholder={poll ? "Асуултаа бичээрэй…" : cohort ? `«${cohort.name}» ангид зарлал бичих…` : "Ангийнхантайгаа юм хуваалцаарай…"}
           value={content} onChange={(e) => { setContent(e.target.value); autosize(); }} />
       </div>
       {image && (
@@ -280,6 +313,34 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
           <img src={image} alt="Хавсаргасан зураг" />
           <button type="button" className="icon-btn" onClick={() => setImage("")} aria-label="Зургийг хасах"><X size={16} /></button>
         </div>
+      )}
+      {(file || uploading) && (
+        <div className="file-chip">
+          <FileText size={20} aria-hidden="true" />
+          <span><strong>{file?.name ?? "Хуулж байна…"}</strong>{file && <small>{fileSize(file.size)}</small>}</span>
+          {uploading ? <span className="spinner" aria-hidden="true" /> : (
+            <button type="button" className="icon-btn" onClick={() => setFile(null)} aria-label="Файлыг хасах"><X size={16} /></button>
+          )}
+        </div>
+      )}
+      {poll && (
+        <fieldset className="poll-edit">
+          <legend>Санал асуулгын сонголтууд</legend>
+          {poll.map((o, i) => (
+            <div key={i} className="poll-edit-row">
+              <input className="input" maxLength={100} placeholder={`Сонголт ${i + 1}`} value={o} aria-label={`Сонголт ${i + 1}`}
+                onChange={(e) => setPoll(poll.map((x, j) => (j === i ? e.target.value : x)))} />
+              {poll.length > 2 && (
+                <button type="button" className="icon-btn" onClick={() => setPoll(poll.filter((_, j) => j !== i))} aria-label={`Сонголт ${i + 1}-г хасах`}><X size={16} /></button>
+              )}
+            </div>
+          ))}
+          <div className="poll-edit-foot">
+            {poll.length < 6 && <button type="button" className="btn btn-ghost small" onClick={() => setPoll([...poll, ""])}><Plus size={15} /> Сонголт нэмэх</button>}
+            <button type="button" className="btn btn-ghost small" onClick={() => setPoll(null)}>Санал асуулга хасах</button>
+          </div>
+          {!content.trim() && <span className="help">Дээрх талбарт асуултаа бичнэ үү.</span>}
+        </fieldset>
       )}
       {cohort && cohort.members.length > 0 && (
         <div className="chips" role="group" aria-label="Оюутан дурдах">
@@ -299,6 +360,10 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
       <div className="composer-actions">
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
         <button type="button" className="composer-tool" data-tone="photo" onClick={() => fileRef.current?.click()}><ImagePlus size={18} /> Зураг</button>
+        <input ref={docRef} type="file" hidden onChange={pickDoc}
+          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,.png,.jpg,.jpeg" />
+        <button type="button" className="composer-tool" data-tone="file" onClick={() => docRef.current?.click()} disabled={uploading}><Paperclip size={18} /> Файл</button>
+        <button type="button" className="composer-tool" data-tone="poll" aria-pressed={!!poll} onClick={() => setPoll(poll ? null : ["", ""])}><BarChart3 size={18} /> Санал асуулга</button>
         {cohorts.length > 0 && (
           <label className="composer-tool" data-tone="class">
             <Megaphone size={18} aria-hidden="true" />
@@ -485,6 +550,14 @@ export function PostCard({ post, me, reload, onModerate }: { post: Post; me: Pub
           onClick={onImageClick} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setZoom(true))} />
       )}
       {zoom && post.image && <Lightbox src={post.image} alt="Нийтлэлийн зураг" close={() => setZoom(false)} />}
+      {post.file && (
+        <a className="file-chip post-file" href={`/api/uploads/${post.file.id}`} download={post.file.name}>
+          <FileText size={22} aria-hidden="true" />
+          <span><strong>{post.file.name}</strong><small>{fileSize(post.file.size)} · Татах</small></span>
+          <Download size={18} aria-hidden="true" />
+        </a>
+      )}
+      {post.poll && <Poll postId={post.id} poll={post.poll} reload={reload} />}
 
       <footer className="post-foot">
         <div className="react-group" ref={pickerRef} data-mine={!!mine}>
@@ -628,6 +701,42 @@ function CommentItem({ postId, c, reload, onReply }: { postId: number; c: Commen
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+const fileSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+/** A post's poll: choose one option (tap it again to take your vote back), results as bars once you've voted. */
+function Poll({ postId, poll, reload }: { postId: number; poll: NonNullable<Post["poll"]>; reload: () => void }) {
+  const [view, setView] = useState(poll);
+  useEffect(() => setView(poll), [poll]);
+  const voted = view.mine !== null;
+
+  async function vote(i: number) {
+    const next = view.mine === i ? null : i;
+    // Optimistic update
+    setView((v) => {
+      const options = v.options.map((o, j) => ({ ...o, votes: o.votes - (v.mine === j ? 1 : 0) + (next === j ? 1 : 0) }));
+      return { options, total: options.reduce((a, o) => a + o.votes, 0), mine: next };
+    });
+    await api(`/api/feed/${postId}`, "POST", { vote: next }).catch(() => {});
+    reload();
+  }
+
+  return (
+    <div className="poll" role="group" aria-label="Санал асуулга">
+      {view.options.map((o, i) => {
+        const pct = view.total ? Math.round((o.votes / view.total) * 100) : 0;
+        return (
+          <button key={i} className="poll-opt" data-voted={voted} aria-pressed={view.mine === i} onClick={() => vote(i)}>
+            {voted && <span className="poll-bar" style={{ width: `${pct}%` }} aria-hidden="true" />}
+            <span className="poll-text">{view.mine === i && <Check size={15} aria-hidden="true" />} {o.text}</span>
+            {voted && <span className="poll-pct">{pct}%</span>}
+          </button>
+        );
+      })}
+      <small className="poll-meta">{view.total} санал{voted ? " · Дахин дарж саналаа буцаана" : " · Сонголтоо дарна уу"}</small>
     </div>
   );
 }
