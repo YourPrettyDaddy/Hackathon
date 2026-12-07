@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../api.dart';
 import '../theme.dart';
+import '../sky.dart';
 import '../widgets.dart';
 
 /// My documents. Editing stays on the web; here a document is downloaded as the same .docx the
@@ -109,8 +110,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Баримт бичиг')),
+    return SkyScaffold(
+      sheet: true,
+      appBar: skyAppBar(context, 'Баримт бичиг'),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [

@@ -245,12 +245,16 @@ class ScreenHead extends StatelessWidget {
 
 /// Loading / error / empty states shared by every list screen.
 class Status extends StatelessWidget {
-  const Status({super.key, this.loading = false, this.error, this.empty, this.onRetry, this.icon = Icons.inbox_outlined});
+  const Status({super.key, this.loading = false, this.error, this.empty, this.onRetry, this.icon = Icons.inbox_outlined, this.actionLabel, this.onAction});
   final bool loading;
   final String? error;
   final String? empty;
   final VoidCallback? onRetry;
   final IconData icon;
+
+  /// Primary next step for an empty state (e.g. "Чат эхлүүлэх").
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -271,6 +275,10 @@ class Status extends StatelessWidget {
           if (error != null && onRetry != null) ...[
             const SizedBox(height: 14),
             OutlinedButton(onPressed: onRetry, child: const Text('Дахин оролдох')),
+          ],
+          if (error == null && actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 16),
+            FilledButton(onPressed: onAction, style: FilledButton.styleFrom(minimumSize: const Size(180, 48)), child: Text(actionLabel!)),
           ],
         ]),
       ),

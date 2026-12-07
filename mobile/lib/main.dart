@@ -11,6 +11,7 @@ import 'screens/login.dart';
 import 'screens/messages.dart';
 import 'screens/profile.dart';
 import 'session.dart';
+import 'sky.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -51,7 +52,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _tab = 0;
+  int _tab = const int.fromEnvironment('TAB'); // screenshot builds pick the start tab
   bool _dot = false;
   Timer? _poll;
 
@@ -86,46 +87,56 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final u = Session.I.user ?? const {};
-    return Scaffold(
+    return SkyScaffold(
+      extendBody: true,
       body: IndexedStack(index: _tab, children: [
-        FeedScreen(onOpenMessages: () => _go(3)),
+        FeedScreen(onOpenMessages: () => _go(3), onOpenCalendar: () => _go(1)),
         const CalendarScreen(),
         const AssistantScreen(),
         const MessagesScreen(),
         ProfileScreen(onGoTab: _go),
       ]),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFDBDBDB), width: 0.5))),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 58,
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-              _TabIcon(on: _tab == 0, icon: Icons.home_outlined, onIcon: Icons.home_rounded, label: 'Нүүр', onTap: () => _go(0)),
-              _TabIcon(on: _tab == 1, icon: Icons.calendar_today_outlined, onIcon: Icons.calendar_today_rounded, label: 'Календарь', onTap: () => _go(1)),
-              _TabIcon(on: _tab == 2, icon: Icons.auto_awesome_outlined, onIcon: Icons.auto_awesome, label: 'AI туслах', onTap: () => _go(2)),
-              _TabIcon(on: _tab == 3, icon: Icons.send_outlined, onIcon: Icons.send_rounded, label: 'Мессеж', dot: _dot, onTap: () => _go(3), rotate: true),
-              Semantics(
-                label: 'Профайл',
-                button: true,
-                selected: _tab == 4,
-                child: InkResponse(
-                  onTap: () => _go(4),
-                  radius: 28,
-                  child: SizedBox(
-                    width: 52,
-                    height: 44,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _tab == 4 ? Hub.ink : Colors.transparent, width: 1.5)),
-                        child: Avatar(name: u['username'] ?? '', image: u['avatar'], size: 28),
+      // Floating frosted tab bar (the top ply over the sky).
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 8),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(30), boxShadow: SkyCard.shadow),
+            child: Frosted(
+              radius: 30,
+              opacity: 0.82,
+              child: SizedBox(
+                height: 62,
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  _TabIcon(on: _tab == 0, icon: Icons.home_outlined, onIcon: Icons.home_rounded, label: 'Нүүр', onTap: () => _go(0)),
+                  _TabIcon(on: _tab == 1, icon: Icons.calendar_month_outlined, onIcon: Icons.calendar_month_rounded, label: 'Календарь', onTap: () => _go(1)),
+                  _TabIcon(on: _tab == 2, icon: Icons.auto_awesome_outlined, onIcon: Icons.auto_awesome, label: 'AI туслах', onTap: () => _go(2)),
+                  _TabIcon(on: _tab == 3, icon: Icons.chat_bubble_outline_rounded, onIcon: Icons.chat_bubble_rounded, label: 'Мессеж', dot: _dot, onTap: () => _go(3)),
+                  Semantics(
+                    label: 'Профайл',
+                    button: true,
+                    selected: _tab == 4,
+                    child: InkResponse(
+                      onTap: () => _go(4),
+                      radius: 28,
+                      child: SizedBox(
+                        width: 56,
+                        height: 48,
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _tab == 4 ? Hub.navy : Colors.transparent, width: 2)),
+                            child: Avatar(name: u['username'] ?? '', image: u['avatar'], size: 30),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ]),
               ),
-            ]),
+            ),
           ),
         ),
       ),
@@ -134,16 +145,14 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _TabIcon extends StatelessWidget {
-  const _TabIcon({required this.on, required this.icon, required this.onIcon, required this.label, required this.onTap, this.dot = false, this.rotate = false});
-  final bool on, dot, rotate;
+  const _TabIcon({required this.on, required this.icon, required this.onIcon, required this.label, required this.onTap, this.dot = false});
+  final bool on, dot;
   final IconData icon, onIcon;
   final String label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    Widget i = Icon(on ? onIcon : icon, size: 28, color: Hub.ink);
-    if (rotate) i = Transform.rotate(angle: -0.45, child: i);
     return Semantics(
       label: label,
       button: true,
@@ -151,15 +160,18 @@ class _TabIcon extends StatelessWidget {
       child: InkResponse(
         onTap: onTap,
         radius: 28,
-        child: SizedBox(
-          width: 52,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          width: 56,
           height: 44,
+          decoration: BoxDecoration(color: on ? Hub.lavS : Colors.transparent, borderRadius: BorderRadius.circular(22)),
           child: Stack(alignment: Alignment.center, children: [
-            i,
+            Icon(on ? onIcon : icon, size: 26, color: on ? Hub.navy : Hub.ink2),
             if (dot)
               Positioned(
-                top: 6,
-                right: 10,
+                top: 7,
+                right: 12,
                 child: Container(width: 9, height: 9, decoration: BoxDecoration(color: Hub.red, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5))),
               ),
           ]),
