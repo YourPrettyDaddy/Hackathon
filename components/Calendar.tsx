@@ -133,33 +133,6 @@ export default function Calendar() {
 
         {showInfosys && <InfosysPanel onImported={load} />}
 
-        <section className="timetable" aria-labelledby="tt-h">
-          <h2 id="tt-h">Долоо хоногийн хуваарь</h2>
-          {classes.length === 0 ? (
-            <div className="empty">Хуваарь хоосон байна. Өдөр сонгоод «Хичээл» товчоор нэмэх, эсвэл AI туслахад хуваариа бичээд оруулуулаарай.</div>
-          ) : (
-            <div className="tt-grid">
-              {WEEKDAYS.map((w, i) => {
-                const list = classes.filter((c) => c.weekday === i + 1);
-                if (!list.length && i > 4) return null;
-                return (
-                  <div key={w} className="tt-col">
-                    <h3>{w}</h3>
-                    {list.length === 0 && <p className="cal-none">Хичээлгүй</p>}
-                    {list.map((c) => (
-                      <div key={c.id} className="tt-item" data-kind={c.kind}>
-                        <span className="agenda-time">{c.start_time}–{c.end_time}</span>
-                        <strong>{c.title}</strong>
-                        <small>{[c.code, KIND[c.kind], c.room].filter(Boolean).join(" · ")}</small>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
         <div className="cal-layout">
           <section className="card cal-month" aria-label="Сарын календарь">
             <div className="cal-nav">
