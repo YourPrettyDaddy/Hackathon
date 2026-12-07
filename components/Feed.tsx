@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Bookmark, Building2, CalendarDays, Check, GraduationCap, ImagePlus, ListFilter, Megaphone, MessageCircle, Newspaper, SearchX, SendHorizontal, SmilePlus, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
 import Avatar from "./Avatar";
 import ProfileLink from "./ProfileLink";
+import StoriesBar from "./Stories";
+import Lightbox from "./Lightbox";
 import Loader from "./Loader";
 import { api, resizeImage, sqlDate, timeAgo, WEEKDAYS, ymd, type PublicUser } from "@/lib/client";
 
@@ -131,6 +133,8 @@ export default function Feed({ me }: { me: PublicUser }) {
     <div className="page">
       <div className="page-inner feed">
         <h1 className="sr-only">Мэдээ</h1>
+        <StoriesBar me={me} />
+
         <section className="hero">
           <div>
             <h2>Сайн уу, {firstName}</h2>
@@ -328,6 +332,20 @@ export function PostCard({ post, me, reload, onModerate }: { post: Post; me: Pub
   const [saved, setSaved] = useState(post.saved);
   const pickerRef = useRef<HTMLDivElement>(null);
   const [burst, setBurst] = useState(0);
+  const [zoom, setZoom] = useState(false);
+  const zoomTimer = useRef<number | undefined>(undefined);
+  /** Tap a photo to see it large — but a double tap stays «❤️», so wait a moment for a second tap. */
+  function onImageClick() {
+    if (zoomTimer.current) {
+      clearTimeout(zoomTimer.current);
+      zoomTimer.current = undefined;
+      return;
+    }
+    zoomTimer.current = window.setTimeout(() => {
+      zoomTimer.current = undefined;
+      setZoom(true);
+    }, 280);
+  }
   const lastTap = useRef(0);
   useEffect(() => {
     setMine(post.myReaction);
@@ -461,7 +479,12 @@ export function PostCard({ post, me, reload, onModerate }: { post: Post; me: Pub
         </p>
       )}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {post.image && <img className="post-image" src={post.image} alt="" loading="lazy" />}
+      {post.image && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="post-image zoomable" src={post.image} alt="Нийтлэлийн зураг — томоор харах" loading="lazy" role="button" tabIndex={0}
+          onClick={onImageClick} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setZoom(true))} />
+      )}
+      {zoom && post.image && <Lightbox src={post.image} alt="Нийтлэлийн зураг" close={() => setZoom(false)} />}
 
       <footer className="post-foot">
         <div className="react-group" ref={pickerRef} data-mine={!!mine}>

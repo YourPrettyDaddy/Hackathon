@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUp, Check, Eraser, Lock, LogOut, MessagesSquare, Trash2, UserPlus, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, Eraser, Lock, LogOut, MessagesSquare, Trash2, UserPlus, Users, X, UserMinus } from "lucide-react";
 import Avatar from "./Avatar";
 import ProfileLink from "./ProfileLink";
 import Loader from "./Loader";
@@ -11,7 +11,7 @@ import { decryptText, e2eAvailable, encryptText, hasIdentity, newChatKey, openCh
 
 type Member = PublicUser & { pubkey: string | null; pending?: number | boolean };
 type Friend = Member & { friendship_id: number };
-type Chat = { id: number; is_group: number; name: string; enc_key: string; last_id: number | null; last_at: string | null; unread: number; members: Member[] };
+type Chat = { id: number; is_group: number; name: string; created_by: number | null; enc_key: string; last_id: number | null; last_at: string | null; unread: number; members: Member[] };
 type Msg = { id: number; sender_id: number; text: string; created_at: string };
 type Friends = { friends: Friend[]; incoming: Friend[]; outgoing: Friend[] };
 
@@ -332,7 +332,7 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
   const [messages, setMessages] = useState<Msg[] | null>(null);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
-  const [menu, setMenu] = useState<"" | "add">("");
+  const [menu, setMenu] = useState<"" | "add" | "info">("");
   const [dialog, ask] = useConfirm();
 
   // A message drafted in the «Ур чадвар» chat preview waits for this person in sessionStorage:
@@ -447,6 +447,16 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
     await api(`/api/chats/${chat.id}`, "DELETE", { scope: "leave" }).catch(() => {});
     onLeft();
   }
+  const isAdmin = chat.is_group === 1 && chat.created_by === me.id;
+  async function kick(m: Member) {
+    if (!(await ask({ title: `${m.username}-г бүлгээс хасах уу?`, body: "Тэр энэ бүлгийн мессежийг цаашид харахгүй. Дахин нэмж болно.", confirm: "Хасах" }))) return;
+    try {
+      await api(`/api/chats/${chat.id}`, "DELETE", { scope: "kick", userId: m.id });
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
   async function addMember(f: Friend) {
     try {
       const { raw } = await key();
@@ -468,18 +478,61 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
       {dialog}
       <header className="m-head">
         <button className="icon-btn m-back" onClick={back} aria-label="Чатын жагсаалт руу буцах"><ArrowLeft size={20} /></button>
-        {chat.is_group ? <span className="avatar group-avatar" aria-hidden="true"><Users size={17} /></span>
-          : other ? <ProfileLink id={other.id}><Avatar user={other} size={38} /></ProfileLink> : <Avatar user={{ username: "?" }} size={38} />}
-        <div className="m-head-text">
-          {!chat.is_group && other ? <ProfileLink id={other.id}><strong>{title}</strong></ProfileLink> : <strong>{title}</strong>}
-          <small><Lock size={12} aria-hidden="true" /> Шифрлэгдсэн{chat.is_group ? ` · ${chat.members.map((m) => m.username).join(", ")}` : ""}</small>
-        </div>
+        {chat.is_group ? (
+          <button className="m-head-info" onClick={() => setMenu(menu === "info" ? "" : "info")} aria-expanded={menu === "info"} aria-label={`${title} — бүлгийн мэдээлэл`}>
+            <span className="avatar group-avatar" aria-hidden="true"><Users size={17} /></span>
+            <span className="m-head-text">
+              <strong>{title}</strong>
+              <small><Lock size={12} aria-hidden="true" /> {chat.members.length} гишүүн · {chat.members.map((m) => m.username).join(", ")}</small>
+            </span>
+          </button>
+        ) : (
+          <>
+            {other ? <ProfileLink id={other.id}><Avatar user={other} size={38} /></ProfileLink> : <Avatar user={{ username: "?" }} size={38} />}
+            <div className="m-head-text">
+              {other ? <ProfileLink id={other.id}><strong>{title}</strong></ProfileLink> : <strong>{title}</strong>}
+              <small><Lock size={12} aria-hidden="true" /> Шифрлэгдсэн</small>
+            </div>
+          </>
+        )}
         {chat.is_group === 1 && addable.length > 0 && (
           <button className="icon-btn" onClick={() => setMenu(menu === "add" ? "" : "add")} aria-label="Гишүүн нэмэх" aria-expanded={menu === "add"} title="Гишүүн нэмэх"><UserPlus size={18} /></button>
         )}
         <button className="icon-btn" onClick={clearHistory} aria-label="Чатын түүхийг устгах" title="Түүх устгах"><Eraser size={18} /></button>
         <button className="icon-btn" onClick={leave} aria-label={chat.is_group ? "Бүлгээс гарах" : "Чатыг устгах"} title={chat.is_group ? "Бүлгээс гарах" : "Чатыг устгах"}><LogOut size={18} /></button>
       </header>
+
+      {menu === "info" && chat.is_group === 1 && (
+        <div className="m-info">
+          <h3>Гишүүд ({chat.members.length})</h3>
+          <ul>
+            {chat.members.map((m) => (
+              <li key={m.id}>
+                <ProfileLink id={m.id}><Avatar user={m} size={36} /></ProfileLink>
+                <span className="m-item-text">
+                  <ProfileLink id={m.id}><strong>{m.username}</strong></ProfileLink>
+                  <small>{m.role === "teacher" ? "Багш" : m.student_code ?? ""}</small>
+                </span>
+                {m.id === chat.created_by && <span className="tag">Админ</span>}
+                {m.id === me.id && <span className="tag" data-tone="blue">Та</span>}
+                {isAdmin && m.id !== me.id && (
+                  <button className="icon-btn" onClick={() => kick(m)} aria-label={`${m.username}-г бүлгээс хасах`} title="Бүлгээс хасах"><UserMinus size={16} /></button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {addable.length > 0 && (
+            <div className="chips">
+              <span className="chips-label">Найзаа нэмэх:</span>
+              {addable.map((f) => <button key={f.id} className="chip" onClick={() => addMember(f)}><UserPlus size={13} /> {f.username}</button>)}
+            </div>
+          )}
+          <div className="m-info-foot">
+            <span className="help"><Lock size={12} aria-hidden="true" /> Мессежүүд шифрлэгдсэн.{isAdmin ? " Та энэ бүлгийн админ." : ""}</span>
+            <button className="btn btn-danger small" onClick={leave}><LogOut size={15} /> Бүлгээс гарах</button>
+          </div>
+        </div>
+      )}
 
       {menu === "add" && (
         <div className="chips m-add">
