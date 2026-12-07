@@ -31,6 +31,14 @@ class Session extends ChangeNotifier {
         }
       }
     }
+    // Screenshot builds only: --dart-define=DEMO_LOGIN=<email>:<password> signs in a seeded demo account.
+    const demo = String.fromEnvironment('DEMO_LOGIN');
+    if (user == null && demo.contains(':')) {
+      try {
+        final i = demo.indexOf(':');
+        await login(demo.substring(0, i), demo.substring(i + 1));
+      } catch (_) {}
+    }
     ready = true;
     notifyListeners();
   }

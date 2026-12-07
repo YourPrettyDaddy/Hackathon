@@ -44,6 +44,8 @@ dependencies:
   intl: ^0.20.3
   open_filex: ^5.0.0
   google_fonts: ^8.2.1
+  shimmer: ^3.0.0
+  lucide_icons_flutter: ^4.0.5
 
 dev_dependencies:
   flutter_test:

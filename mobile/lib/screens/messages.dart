@@ -22,12 +22,12 @@ String chatTitle(Map<String, dynamic> c, int me) {
 Future<int> createChat(List<Map<String, dynamic>> friends, {String name = ''}) async {
   final me = await Api.I.get('/api/keys');
   final myId = (me['id'] as num).toInt();
-  final missing = friends.where((m) => (m['pubkey'] as String?)?.isNotEmpty != true).map((m) => m['username']);
-  if (missing.isNotEmpty) throw ApiException('${missing.join(', ')} чатаа нээгээгүй байна (нэг удаа нэвтэрсний дараа боломжтой).');
   final raw = E2E.I.newChatKey();
   final keys = <String, String>{'$myId': await E2E.I.wrapChatKey(raw, me['pubkey'] as String, myId)};
   for (final m in friends) {
-    keys['${m['id']}'] = await E2E.I.wrapChatKey(raw, m['pubkey'] as String, myId);
+    // A friend with no key pair yet gets "" (pending); a member who holds the key delivers it later.
+    final pub = m['pubkey'] as String?;
+    keys['${m['id']}'] = pub == null || pub.isEmpty ? '' : await E2E.I.wrapChatKey(raw, pub, myId);
   }
   final r = await Api.I.post('/api/chats', {
     'memberIds': friends.map((f) => f['id']).toList(),
@@ -69,7 +69,7 @@ class MessagesScreen extends StatefulWidget {
 }
 
 class _MessagesScreenState extends State<MessagesScreen> {
-  List<Map<String, dynamic>> _chats = [], _requests = [];
+  List<Map<String, dynamic>> _chats = [], _requests = [], _friends = [];
   int _me = 0;
   int _seg = 0;
   bool _loading = true;
@@ -100,6 +100,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         _me = (r['me'] as num).toInt();
         _chats = (r['chats'] as List).cast<Map<String, dynamic>>();
         _requests = (f['incoming'] as List).cast<Map<String, dynamic>>();
+        _friends = (f['friends'] as List).cast<Map<String, dynamic>>();
         _error = null;
       });
     } on ApiException catch (e) {
@@ -138,42 +139,39 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sky = SkyClock.I.value;
-    final head = SkyHeader(
-      title: 'Мессеж',
-      subtitle: 'Төгсгөл хүртэл шифрлэгдсэн',
-      actions: [
-        if (!_locked) SkyIconButton(icon: Icons.edit_square, tooltip: 'Шинэ чат', sky: sky, onTap: _newChat),
-        SkyIconButton(
-          icon: Icons.people_outline_rounded,
-          tooltip: 'Найзууд',
-          sky: sky,
-          onTap: () async {
-            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FriendsScreen()));
-            _load(quiet: true);
-          },
-        ),
-      ],
-    );
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        bottom: false,
+    // Web /messages: one card — Чатууд / Найзууд switch, «Бүлэг үүсгэх», then the list.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      child: Container(
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Hub.line)),
         child: Column(children: [
-          head,
-          // White sheet rising from the sky; the list lives on it.
-          Expanded(
-            child: Container(
-              decoration: BoxDecoration(color: Colors.white, borderRadius: const BorderRadius.vertical(top: Radius.circular(30)), boxShadow: SkyCard.shadow),
-              child: Column(children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-                  child: Seg(labels: ['Чатууд', _requests.isEmpty ? 'Хүсэлт' : 'Хүсэлт · ${_requests.length}'], index: _seg, onChanged: (i) => setState(() => _seg = i)),
-                ),
-                Expanded(child: _seg == 1 ? _requestList() : (_locked ? _Unlock(onUnlocked: () => setState(() {})) : _chatList())),
-              ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: _Switch(index: _seg, badge: _requests.length, onChanged: (i) => setState(() => _seg = i)),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: _seg == 0
+                  ? TextButton.icon(
+                      onPressed: _locked ? null : _newChat,
+                      style: TextButton.styleFrom(foregroundColor: Hub.ink2),
+                      icon: const Icon(Icons.group_add_outlined, size: 18),
+                      label: const Text('Бүлэг үүсгэх', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                    )
+                  : TextButton.icon(
+                      onPressed: () async {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FriendsScreen()));
+                        _load(quiet: true);
+                      },
+                      style: TextButton.styleFrom(foregroundColor: Hub.ink2),
+                      icon: const Icon(Icons.person_add_alt, size: 18),
+                      label: const Text('Найз нэмэх', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                    ),
             ),
           ),
+          Expanded(child: _seg == 1 ? _friendList() : (_locked ? _Unlock(onUnlocked: () => setState(() {})) : _chatList())),
         ]),
       ),
     );
@@ -184,7 +182,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         child: _loading || _error != null || _chats.isEmpty
             ? ListView(children: [Status(loading: _loading, error: _error, empty: 'Чат алга. Найзтайгаа шифрлэгдсэн чат эхлүүлээрэй.', onRetry: _load, icon: Icons.lock_outline, actionLabel: 'Чат эхлүүлэх', onAction: _newChat)])
             : ListView.builder(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 110),
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
                 itemCount: _chats.length,
                 itemBuilder: (_, i) {
                   final c = _chats[i];
@@ -192,64 +190,103 @@ class _MessagesScreenState extends State<MessagesScreen> {
                   final group = c['is_group'] == 1;
                   final members = (c['members'] as List).cast<Map<String, dynamic>>();
                   final other = members.firstWhere((m) => m['id'] != _me, orElse: () => members.first);
-                  return InkWell(
+                  return ListTile(
                     onTap: () => _open(c),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 9),
-                      child: Row(children: [
-                        group ? Avatar(name: c['name'] ?? 'Бүлэг', size: 54, icon: Icons.people_outline) : Avatar(name: other['username'] ?? '', image: other['avatar'], size: 54),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(chatTitle(c, _me), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15.5, fontWeight: unread > 0 ? FontWeight.w800 : FontWeight.w700)),
-                            const SizedBox(height: 2),
-                            Text(
-                              unread > 0 ? '$unread шинэ мессеж' : (group ? '${members.length} гишүүн · шифрлэгдсэн' : 'Төгсгөл хүртэл шифрлэгдсэн'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: unread > 0 ? Hub.ink : Hub.mute, fontSize: 14, fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w400),
-                            ),
-                          ]),
-                        ),
-                        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Text(ago(c['last_at']), style: const TextStyle(color: Hub.mute, fontSize: 12.5)),
-                          if (unread > 0) ...[
-                            const SizedBox(height: 6),
-                            Container(width: 10, height: 10, decoration: const BoxDecoration(color: Hub.navy, shape: BoxShape.circle)),
-                          ],
-                        ]),
-                      ]),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: group ? Avatar(name: c['name'] ?? 'Бүлэг', size: 44, icon: Icons.people_outline) : Avatar(name: other['username'] ?? '', image: other['avatar'], size: 44),
+                    title: Text(chatTitle(c, _me), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: unread > 0 ? FontWeight.w700 : FontWeight.w600)),
+                    subtitle: Text(
+                      unread > 0 ? '$unread шинэ мессеж' : (group ? '${members.length} гишүүн' : (other['student_code'] ?? '')),
+                      style: TextStyle(fontSize: 12.5, color: unread > 0 ? Hub.accent : Hub.mute, fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w400),
                     ),
+                    trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text(ago(c['last_at']), style: const TextStyle(color: Hub.mute, fontSize: 12)),
+                      if (unread > 0) ...[
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(color: Hub.accent, borderRadius: BorderRadius.circular(9)),
+                          child: Text('$unread', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ]),
                   );
                 },
               ),
       );
 
-  Widget _requestList() => RefreshIndicator(
+  Widget _friendList() => RefreshIndicator(
         onRefresh: _load,
-        child: _requests.isEmpty
-            ? ListView(children: const [Status(empty: 'Найзын хүсэлт алга.', icon: Icons.person_add_alt)])
-            : ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 110), children: [
+        child: _requests.isEmpty && _friends.isEmpty
+            ? ListView(children: const [Status(empty: 'Найз алга. Оюутны кодоор найз нэмээрэй.', icon: Icons.person_add_alt)])
+            : ListView(padding: const EdgeInsets.fromLTRB(8, 0, 8, 12), children: [
+                if (_requests.isNotEmpty) const Padding(padding: EdgeInsets.fromLTRB(8, 4, 8, 6), child: Text('ИРСЭН ХҮСЭЛТ', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: Hub.mute))),
                 for (final r in _requests)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                    child: Row(children: [
-                      Avatar(name: r['username'] ?? '', image: r['avatar'], size: 54),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(r['username'] ?? '', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
-                          Text(r['student_code'] ?? '', style: const TextStyle(color: Hub.mute, fontSize: 13.5)),
-                        ]),
-                      ),
-                      _SmallBtn(label: 'Зөвшөөрөх', bg: Hub.sun, fg: Hub.sunD, onTap: () => _answer(r, true)),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: Avatar(name: r['username'] ?? '', image: r['avatar'], size: 44),
+                    title: Text(r['username'] ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(r['student_code'] ?? ''),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      _SmallBtn(label: 'Зөвшөөрөх', bg: Hub.accent, fg: Colors.white, onTap: () => _answer(r, true)),
                       const SizedBox(width: 6),
-                      _SmallBtn(label: 'Устгах', bg: Hub.soft, fg: Hub.ink, onTap: () => _answer(r, false)),
+                      _SmallBtn(label: 'Татгалзах', bg: Hub.surface2, fg: Hub.ink2, onTap: () => _answer(r, false)),
                     ]),
+                  ),
+                if (_friends.isNotEmpty) const Padding(padding: EdgeInsets.fromLTRB(8, 10, 8, 6), child: Text('НАЙЗУУД', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: Hub.mute))),
+                for (final f in _friends)
+                  ListTile(
+                    onTap: () async {
+                      await openDm(context, f);
+                      _load(quiet: true);
+                    },
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: Avatar(name: f['username'] ?? '', image: f['avatar'], size: 44),
+                    title: Text(f['username'] ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(f['student_code'] ?? ''),
+                    trailing: const Icon(Icons.chat_bubble_outline_rounded, size: 19, color: Hub.mute),
                   ),
               ]),
       );
+}
+
+/// The web's two-way switch: soft indigo fill on the active side, count badge on Найзууд.
+class _Switch extends StatelessWidget {
+  const _Switch({required this.index, required this.badge, required this.onChanged});
+  final int index, badge;
+  final ValueChanged<int> onChanged;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        for (final (i, label) in const [(0, 'Чатууд'), (1, 'Найзууд')])
+          Expanded(
+            child: Material(
+              color: index == i ? Hub.accentSoft : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => onChanged(i),
+                child: SizedBox(
+                  height: 38,
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(label, style: TextStyle(fontSize: 14, fontWeight: index == i ? FontWeight.w600 : FontWeight.w500, color: index == i ? Hub.accent : Hub.ink2)),
+                    if (i == 1 && badge > 0) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 18,
+                        height: 18,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(color: Hub.accent, shape: BoxShape.circle),
+                        child: Text('$badge', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ]),
+                ),
+              ),
+            ),
+          ),
+      ]);
 }
 
 class _SmallBtn extends StatelessWidget {
@@ -361,15 +398,36 @@ class _ChatThreadState extends State<ChatThread> {
   }
 
   Future<void> _init() async {
+    final enc = widget.chat['enc_key'] as String? ?? '';
+    if (enc.isEmpty) {
+      // Added before I had a key pair: a member who holds the key delivers my copy (web does the same).
+      setState(() => _error = 'Чатын түлхүүр тань ирэхийг хүлээж байна. Найз тань чатаа нээмэгц мессежүүд харагдана.');
+      return;
+    }
     try {
-      _key = await E2E.I.openChatKey(widget.chat['enc_key'] as String, (id) {
+      final raw = await E2E.I.openChatKey(enc, (id) {
         final m = _members.where((m) => m['id'] == id);
         return m.isEmpty ? null : m.first['pubkey'] as String?;
       });
+      _key = raw;
+      _deliverPending(raw);
       await _load();
       _poll = Timer.periodic(const Duration(seconds: 3), (_) => _load());
     } catch (e) {
       setState(() => _error = 'Чатын түлхүүрийг нээж чадсангүй.');
+    }
+  }
+
+  /// Wrap the chat key for members whose copy is still pending but who now have a key pair.
+  Future<void> _deliverPending(Uint8List raw) async {
+    for (final m in _members) {
+      final pending = m['pending'] == 1 || m['pending'] == true;
+      final pub = m['pubkey'] as String?;
+      if (!pending || pub == null || pub.isEmpty || m['id'] == widget.me) continue;
+      try {
+        final encKey = await E2E.I.wrapChatKey(b64(raw), pub, widget.me);
+        await Api.I.put('/api/chats/${widget.chat['id']}', {'userId': m['id'], 'encKey': encKey});
+      } catch (_) {}
     }
   }
 
