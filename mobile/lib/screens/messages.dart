@@ -7,6 +7,7 @@ import '../api.dart';
 import '../e2e.dart';
 import '../session.dart';
 import '../theme.dart';
+import '../sky.dart';
 import '../widgets.dart';
 import 'profile.dart';
 
@@ -137,13 +138,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final head = ScreenHead(
-      title: Text(Session.I.username, style: h1(24)),
+    final sky = SkyClock.I.value;
+    final head = SkyHeader(
+      title: 'Мессеж',
+      subtitle: 'Төгсгөл хүртэл шифрлэгдсэн',
       actions: [
-        if (!_locked) RoundIcon(icon: Icons.edit_square, tooltip: 'Шинэ чат', onTap: _newChat),
-        RoundIcon(
-          icon: Icons.people_outline,
+        if (!_locked) SkyIconButton(icon: Icons.edit_square, tooltip: 'Шинэ чат', sky: sky, onTap: _newChat),
+        SkyIconButton(
+          icon: Icons.people_outline_rounded,
           tooltip: 'Найзууд',
+          sky: sky,
           onTap: () async {
             await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FriendsScreen()));
             _load(quiet: true);
@@ -152,15 +156,24 @@ class _MessagesScreenState extends State<MessagesScreen> {
       ],
     );
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
         child: Column(children: [
           head,
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Seg(labels: ['Чатууд', _requests.isEmpty ? 'Хүсэлт' : 'Хүсэлт · ${_requests.length}'], index: _seg, onChanged: (i) => setState(() => _seg = i)),
+          // White sheet rising from the sky; the list lives on it.
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(color: Colors.white, borderRadius: const BorderRadius.vertical(top: Radius.circular(30)), boxShadow: SkyCard.shadow),
+              child: Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+                  child: Seg(labels: ['Чатууд', _requests.isEmpty ? 'Хүсэлт' : 'Хүсэлт · ${_requests.length}'], index: _seg, onChanged: (i) => setState(() => _seg = i)),
+                ),
+                Expanded(child: _seg == 1 ? _requestList() : (_locked ? _Unlock(onUnlocked: () => setState(() {})) : _chatList())),
+              ]),
+            ),
           ),
-          Expanded(child: _seg == 1 ? _requestList() : (_locked ? _Unlock(onUnlocked: () => setState(() {})) : _chatList())),
         ]),
       ),
     );
@@ -169,9 +182,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
   Widget _chatList() => RefreshIndicator(
         onRefresh: _load,
         child: _loading || _error != null || _chats.isEmpty
-            ? ListView(children: [Status(loading: _loading, error: _error, empty: 'Чат алга. ✎ дээр дарж найзтайгаа шифрлэгдсэн чат эхлүүлээрэй.', onRetry: _load, icon: Icons.lock_outline)])
+            ? ListView(children: [Status(loading: _loading, error: _error, empty: 'Чат алга. Найзтайгаа шифрлэгдсэн чат эхлүүлээрэй.', onRetry: _load, icon: Icons.lock_outline, actionLabel: 'Чат эхлүүлэх', onAction: _newChat)])
             : ListView.builder(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 110),
                 itemCount: _chats.length,
                 itemBuilder: (_, i) {
                   final c = _chats[i];
@@ -217,7 +230,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         onRefresh: _load,
         child: _requests.isEmpty
             ? ListView(children: const [Status(empty: 'Найзын хүсэлт алга.', icon: Icons.person_add_alt)])
-            : ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 24), children: [
+            : ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 110), children: [
                 for (final r in _requests)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 9),
@@ -411,29 +424,34 @@ class _ChatThreadState extends State<ChatThread> {
   Widget build(BuildContext context) {
     final group = widget.chat['is_group'] == 1;
     final other = _members.firstWhere((m) => m['id'] != widget.me, orElse: () => _members.first);
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Row(children: [
-          group ? Avatar(name: widget.chat['name'] ?? 'Бүлэг', size: 36, icon: Icons.people_outline) : Avatar(name: other['username'] ?? '', image: other['avatar'], size: 36),
+    final sky = SkyClock.I.value;
+    return SkyScaffold(
+      appBar: skyAppBar(
+        context,
+        '',
+        titleWidget: Row(children: [
+          group ? Avatar(name: widget.chat['name'] ?? 'Бүлэг', size: 38, icon: Icons.people_outline) : Avatar(name: other['username'] ?? '', image: other['avatar'], size: 38),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(chatTitle(widget.chat, widget.me), style: h2(16.5)),
-              const Text('Төгсгөл хүртэл шифрлэгдсэн', style: TextStyle(fontSize: 12, color: Hub.mute, fontWeight: FontWeight.w500)),
+              Text(chatTitle(widget.chat, widget.me), style: h2(17).copyWith(color: sky.on)),
+              Row(children: [
+                Icon(Icons.lock_rounded, size: 12, color: sky.onSoft),
+                const SizedBox(width: 4),
+                Text('Төгсгөл хүртэл шифрлэгдсэн', style: TextStyle(fontSize: 12, color: sky.onSoft, fontWeight: FontWeight.w600)),
+              ]),
             ]),
           ),
         ]),
-        shape: const Border(bottom: BorderSide(color: Hub.line)),
       ),
       body: Column(children: [
         Expanded(
           child: _error != null
-              ? Status(error: _error)
+              ? Center(child: Padding(padding: const EdgeInsets.all(16), child: SkyCard(child: Status(error: _error))))
               : _key == null
                   ? const Status(loading: true)
                   : _msgs.isEmpty
-                      ? const Status(empty: 'Анхны мессежээ бичээрэй.', icon: Icons.lock_outline)
+                      ? Center(child: Padding(padding: const EdgeInsets.all(16), child: SkyCard(child: const Status(empty: 'Анхны мессежээ бичээрэй.', icon: Icons.lock_outline))))
                       : ListView.builder(
                           controller: _scroll,
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -448,7 +466,16 @@ class _ChatThreadState extends State<ChatThread> {
                                 margin: const EdgeInsets.symmetric(vertical: 4),
                                 constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
                                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-                                decoration: BoxDecoration(color: mine ? Hub.navy : Hub.soft, borderRadius: BorderRadius.circular(20)),
+                                decoration: BoxDecoration(
+                                  color: mine ? Hub.navy : Colors.white,
+                                  borderRadius: BorderRadius.only(
+                                    topLeft: const Radius.circular(20),
+                                    topRight: const Radius.circular(20),
+                                    bottomLeft: Radius.circular(mine ? 20 : 6),
+                                    bottomRight: Radius.circular(mine ? 6 : 20),
+                                  ),
+                                  boxShadow: SkyCard.shadow,
+                                ),
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   if (group && !mine)
                                     Text(_nameOf((m['sender_id'] as num).toInt()), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Hub.navy)),
@@ -477,18 +504,35 @@ class _Composer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SafeArea(
         top: false,
+        minimum: const EdgeInsets.only(bottom: 8),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 12, 10),
-          child: Row(children: [
-            Expanded(child: TextField(controller: controller, minLines: 1, maxLines: 5, decoration: InputDecoration(hintText: hint))),
-            const SizedBox(width: 8),
-            IconButton.filled(
-              style: IconButton.styleFrom(backgroundColor: Hub.navy, fixedSize: const Size(48, 48)),
-              onPressed: busy ? null : onSend,
-              icon: const Icon(Icons.arrow_upward_rounded),
-              tooltip: 'Илгээх',
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+          child: DecoratedBox(
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), boxShadow: SkyCard.shadow),
+            child: Frosted(
+              radius: 28,
+              opacity: 0.9,
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: controller,
+                      minLines: 1,
+                      maxLines: 5,
+                      decoration: InputDecoration(hintText: hint, fillColor: Colors.transparent, focusedBorder: InputBorder.none),
+                    ),
+                  ),
+                  IconButton.filled(
+                    style: IconButton.styleFrom(backgroundColor: Hub.navy, fixedSize: const Size(46, 46)),
+                    onPressed: busy ? null : onSend,
+                    icon: const Icon(Icons.arrow_upward_rounded),
+                    tooltip: 'Илгээх',
+                  ),
+                ]),
+              ),
             ),
-          ]),
+          ),
         ),
       );
 }
@@ -543,8 +587,9 @@ class _NewChatScreenState extends State<NewChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Шинэ чат')),
+    return SkyScaffold(
+      sheet: true,
+      appBar: skyAppBar(context, 'Шинэ чат'),
       body: _loading
           ? const Status(loading: true)
           : _friends.isEmpty

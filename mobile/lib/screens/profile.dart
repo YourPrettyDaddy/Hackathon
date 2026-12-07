@@ -4,6 +4,7 @@ import '../api.dart';
 import '../e2e.dart';
 import '../session.dart';
 import '../theme.dart';
+import '../sky.dart';
 import '../widgets.dart';
 import 'documents.dart';
 import 'feed.dart';
@@ -52,37 +53,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (context, _) {
         final u = Session.I.user ?? const {};
         final unlocked = E2E.I.hasIdentity(Session.I.userId);
+        final sky = SkyClock.I.value;
         return Scaffold(
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             bottom: false,
             child: RefreshIndicator(
               onRefresh: _load,
-              child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
-                Padding(padding: const EdgeInsets.only(top: 8, bottom: 16), child: Text('Профайл', style: h1(26))),
-                Row(children: [
-                  Avatar(name: u['username'] ?? '', image: u['avatar'], size: 84),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(u['username'] ?? '', style: h2(21)),
-                      const SizedBox(height: 2),
-                      Text([u['student_code'], u['role'] == 'teacher' ? 'Багш' : 'Оюутан'].where((s) => '${s ?? ''}'.isNotEmpty).join(' · '),
-                          style: const TextStyle(color: Hub.mute, fontSize: 14.5)),
-                      Text(u['email'] ?? '', style: const TextStyle(fontSize: 14.5)),
-                    ]),
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 110), children: [
+                const SizedBox(height: 18),
+                // Identity straight on the sky.
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, boxShadow: SkyCard.shadow),
+                    child: Avatar(name: u['username'] ?? '', image: u['avatar'], size: 96),
                   ),
-                ]),
-                const SizedBox(height: 14),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  Pill.lav('${_classes ?? '–'} хичээл, үйл явдал'),
-                  Pill.pink('${_friends ?? '–'} найз'),
-                  Pill.lime('${_docs ?? '–'} баримт'),
-                ]),
-                const SizedBox(height: 26),
-                Text('Кампус', style: h2(19)),
+                ),
+                const SizedBox(height: 12),
+                Text(u['username'] ?? '', textAlign: TextAlign.center, style: h1(26).copyWith(color: sky.on)),
+                const SizedBox(height: 2),
+                Text(
+                  [u['student_code'], u['role'] == 'teacher' ? 'Багш' : 'Оюутан', u['email']].where((s) => '${s ?? ''}'.isNotEmpty).join(' · '),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: sky.onSoft, fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 16),
+                SkyCard(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(children: [
+                    _Stat(value: _classes, label: 'хуваарь'),
+                    const SizedBox(height: 32, child: VerticalDivider(width: 1)),
+                    _Stat(value: _friends, label: 'найз'),
+                    const SizedBox(height: 32, child: VerticalDivider(width: 1)),
+                    _Stat(value: _docs, label: 'баримт'),
+                  ]),
+                ),
+                const SizedBox(height: 22),
+                Padding(padding: const EdgeInsets.only(left: 4), child: Text('Кампус', style: h2(19).copyWith(color: sky.lowerOn))),
                 const SizedBox(height: 12),
                 GridView.count(
                   crossAxisCount: 3,
+                  padding: EdgeInsets.zero,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   mainAxisSpacing: 8,
@@ -97,11 +109,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _Tile(icon: Icons.auto_awesome_outlined, label: 'AI туслах', color: Hub.lav, onTap: () => widget.onGoTab?.call(2)),
                   ],
                 ),
-                const SizedBox(height: 26),
-                Text('Нууцлал ба тохиргоо', style: h2(19)),
+                const SizedBox(height: 22),
+                Padding(padding: const EdgeInsets.only(left: 4), child: Text('Нууцлал ба тохиргоо', style: h2(19).copyWith(color: sky.lowerOn))),
                 const SizedBox(height: 12),
-                Container(
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: Hub.line, width: 1.5)),
+                SkyCard(
+                  padding: EdgeInsets.zero,
                   child: Column(children: [
                     _SettingRow(
                       title: 'Төгсгөл хүртэл шифрлэлт',
@@ -114,7 +126,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 14),
                 Material(
-                  color: Hub.soft,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(25),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(25),
@@ -158,20 +170,32 @@ class _Tile extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Material(
-        color: color,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Icon(icon, size: 24, color: Hub.ink),
-              Text(label, maxLines: 2, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, height: 1.2)),
-            ]),
+  Widget build(BuildContext context) => SkyCard(
+        radius: 22,
+        onTap: onTap,
+        padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, size: 21, color: Hub.ink),
           ),
-        ),
+          Text(label, maxLines: 2, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, height: 1.2)),
+        ]),
+      );
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label});
+  final int? value;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Column(children: [
+          Text(value == null ? '–' : '$value', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: -0.6)),
+          Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Hub.mute, fontSize: 12.5, fontWeight: FontWeight.w600)),
+        ]),
       );
 }
 
@@ -289,8 +313,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Найзууд')),
+    return SkyScaffold(
+      sheet: true,
+      appBar: skyAppBar(context, 'Найзууд'),
       body: _loading || _error != null
           ? Status(loading: _loading, error: _error, onRetry: _load)
           : RefreshIndicator(

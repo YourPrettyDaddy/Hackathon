@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -9,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 import '../api.dart';
 import '../session.dart';
 import '../theme.dart';
+import '../day.dart';
+import '../sky.dart';
 import '../widgets.dart';
 import 'messages.dart';
 import 'notifications.dart';
@@ -25,14 +26,15 @@ String emojiOf(String? t) => reactions.firstWhere((r) => r.$1 == t, orElse: () =
 
 /// Home: wordmark, story row (school news + friends), composer, campus feed.
 class FeedScreen extends StatefulWidget {
-  const FeedScreen({super.key, this.onOpenMessages});
-  final VoidCallback? onOpenMessages;
+  const FeedScreen({super.key, this.onOpenMessages, this.onOpenCalendar});
+  final VoidCallback? onOpenMessages, onOpenCalendar;
   @override
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
 class _FeedScreenState extends State<FeedScreen> {
   List<Map<String, dynamic>> _posts = [], _friends = [];
+  Schedule _schedule = Schedule.empty();
   int _unread = 0;
   bool _loading = true;
   String? _error;
@@ -58,8 +60,10 @@ class _FeedScreenState extends State<FeedScreen> {
     try {
       final f = await Api.I.get('/api/friends');
       final n = await Api.I.get('/api/notifications');
+      final c = await Api.I.get('/api/calendar');
       if (mounted) {
         setState(() {
+          _schedule = Schedule.fromJson(c);
           _friends = (f['friends'] as List).cast<Map<String, dynamic>>();
           _unread = (n['unread'] as num).toInt();
         });
@@ -138,124 +142,228 @@ class _FeedScreenState extends State<FeedScreen> {
   Widget build(BuildContext context) {
     final u = Session.I.user ?? const {};
     final first = (u['username'] as String? ?? '').split(RegExp(r'[\s.]+')).where((s) => s.isNotEmpty).lastOrNull ?? '';
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: _load,
-          child: CustomScrollView(slivers: [
-            SliverToBoxAdapter(
-              child: ScreenHead(
-                title: Text.rich(TextSpan(children: [
-                  TextSpan(text: 'UFE', style: GoogleFonts.inter(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -1.4, color: Hub.ink)),
-                  TextSpan(text: 'Hub', style: GoogleFonts.inter(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -1.4, color: Hub.navy)),
-                ])),
-                actions: [
-                  RoundIcon(
-                    icon: Icons.favorite_border,
-                    tooltip: 'Мэдэгдэл',
-                    dot: _unread > 0,
-                    onTap: () async {
-                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
-                      _load();
-                    },
-                  ),
-                ],
-              ),
-            ),
-            SliverToBoxAdapter(child: _stories(u)),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: Hub.soft, borderRadius: BorderRadius.circular(22)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    InkWell(
-                      onTap: _compose,
-                      borderRadius: BorderRadius.circular(16),
-                      child: Row(children: [
-                        Avatar(name: u['username'] ?? '', image: u['avatar'], size: 36),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text('Юу бодож байна${first.isEmpty ? '' : ', $first'}?', style: const TextStyle(color: Hub.mute, fontSize: 15))),
-                      ]),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(children: [
-                      SoftButton(label: 'Бичвэр', icon: Icons.notes_rounded, white: true, onTap: _compose),
-                      const SizedBox(width: 8),
-                      SoftButton(label: 'Зураг', icon: Icons.image_outlined, white: true, onTap: () => _compose(photo: true)),
-                      const SizedBox(width: 8),
-                      SoftButton(
-                        label: 'Мессеж',
-                        icon: Icons.send_outlined,
-                        white: true,
-                        onTap: widget.onOpenMessages,
+    return ValueListenableBuilder<Sky>(
+      valueListenable: SkyClock.I,
+      builder: (context, sky, _) => Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: CustomScrollView(slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 16, 4),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(
+                      child: GestureDetector(
+                        // Demo control: a long-press steps through the day's skies.
+                        onLongPress: () => toast(context, 'Тэнгэр: ${SkyClock.I.cycle()}'),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(Sky.greeting(sky.phase), style: TextStyle(color: sky.onSoft, fontSize: 15, fontWeight: FontWeight.w600)),
+                          Text(first.isEmpty ? 'UFE Hub' : first, style: h1(34).copyWith(color: sky.on, letterSpacing: -1.2, height: 1.1)),
+                        ]),
                       ),
-                    ]),
+                    ),
+                    SkyIconButton(
+                      icon: Icons.notifications_none_rounded,
+                      tooltip: 'Мэдэгдэл',
+                      dot: _unread > 0,
+                      sky: sky,
+                      onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
+                        _load();
+                      },
+                    ),
                   ]),
                 ),
               ),
-            ),
-            if (_loading || _error != null || _posts.isEmpty)
-              SliverToBoxAdapter(child: Status(loading: _loading, error: _error, empty: 'Одоогоор нийтлэл алга. Анхныхыг нь та бичээрэй!', onRetry: _load))
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-                sliver: SliverList.builder(
-                  itemCount: _posts.length,
-                  itemBuilder: (_, i) => _Post(
-                    post: _posts[i],
-                    onReact: (t) => _react(_posts[i], t),
-                    onPickReaction: () => _pickReaction(_posts[i]),
-                    onComments: () async {
-                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _Comments(post: _posts[i])));
-                      _load();
-                    },
-                    onDelete: () => _delete(_posts[i]),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                  child: _NextUp(schedule: _schedule, onTap: widget.onOpenCalendar),
+                ),
+              ),
+              SliverToBoxAdapter(child: _stories(u, sky)),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                  child: SkyCard(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                    onTap: _compose,
+                    child: Row(children: [
+                      Avatar(name: u['username'] ?? '', image: u['avatar'], size: 38),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text('Юу бодож байна${first.isEmpty ? '' : ', $first'}?', style: const TextStyle(color: Hub.mute, fontSize: 15))),
+                      _MiniAction(icon: Icons.image_outlined, label: 'Зураг', onTap: () => _compose(photo: true)),
+                    ]),
                   ),
                 ),
               ),
-          ]),
+              if (_loading || _error != null || _posts.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SkyCard(child: Status(loading: _loading, error: _error, empty: 'Одоогоор нийтлэл алга. Анхныхыг нь та бичээрэй!', onRetry: _load)),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
+                  sliver: SliverList.separated(
+                    itemCount: _posts.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (_, i) => _Post(
+                      post: _posts[i],
+                      onReact: (t) => _react(_posts[i], t),
+                      onPickReaction: () => _pickReaction(_posts[i]),
+                      onComments: () async {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _Comments(post: _posts[i])));
+                        _load();
+                      },
+                      onDelete: () => _delete(_posts[i]),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
         ),
       ),
     );
   }
 
-  /// "School news" first, then friends (tap → direct chat).
-  Widget _stories(Map u) => SizedBox(
-        height: 104,
+  /// "School news" first, then friends (tap → direct chat). Labels sit on the sky.
+  Widget _stories(Map u, Sky sky) => SizedBox(
+        height: 112,
         child: ListView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
           children: [
             _StoryItem(
               label: 'Сургууль',
+              color: sky.on,
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NewsListScreen())),
               child: Container(
-                decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Hub.lav, Hub.navy])),
-                child: const Icon(Icons.campaign_outlined, color: Colors.white, size: 26),
+                decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Hub.lav2, Hub.navy])),
+                child: const Icon(Icons.campaign_rounded, color: Colors.white, size: 26),
               ),
             ),
             for (final f in _friends)
               _StoryItem(
                 label: (f['username'] as String? ?? '').split(RegExp(r'[\s.]+')).where((s) => s.isNotEmpty).lastOrNull ?? '',
+                color: sky.on,
                 onTap: () => openDm(context, f),
                 child: Avatar(name: f['username'] ?? '', image: f['avatar'], size: 56),
-              ),
-            if (_friends.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(left: 6, top: 22),
-                child: Text('Найз нэмбэл энд гарна →\nПрофайл › Найзууд', style: TextStyle(color: Hub.mute, fontSize: 12.5)),
               ),
           ],
         ),
       );
 }
 
-class _StoryItem extends StatelessWidget {
-  const _StoryItem({required this.label, required this.child, required this.onTap});
+class _MiniAction extends StatelessWidget {
+  const _MiniAction({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
   final String label;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Hub.lavS,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 18, color: Hub.navy),
+              const SizedBox(width: 6),
+              Text(label, style: const TextStyle(color: Hub.navy, fontWeight: FontWeight.w700, fontSize: 13.5)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// The one next decision: the next class at gate-number scale, with the next exam's countdown.
+class _NextUp extends StatelessWidget {
+  const _NextUp({required this.schedule, this.onTap});
+  final Schedule schedule;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final next = schedule.next(now);
+    final exams = schedule.upcomingExams(now);
+    final exam = exams.isEmpty ? null : exams.first;
+    if (next == null && exam == null) {
+      return SkyCard(
+        onTap: onTap,
+        child: const Row(children: [
+          Icon(Icons.wb_sunny_outlined, color: Hub.navy),
+          SizedBox(width: 12),
+          Expanded(child: Text('Ойрын 2 долоо хоногт хичээл алга. Хуваариа вэб дээр infosys-оос татаарай.', style: TextStyle(color: Hub.ink2, fontSize: 14))),
+        ]),
+      );
+    }
+    return SkyCard(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (next != null) ...[
+          Row(children: [
+            Text(next.isExam ? 'Дараагийн шалгалт' : 'Дараагийн хичээл', style: const TextStyle(color: Hub.mute, fontSize: 13.5, fontWeight: FontWeight.w600)),
+            const Spacer(),
+            if (next.hasCode)
+              RibbonChip(keyName: next.key)
+            else
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: next.isExam ? Hub.sun : Hub.lavS, borderRadius: BorderRadius.circular(10)),
+                child: Text(kindLabel[next.kind] ?? next.kind, style: TextStyle(color: next.isExam ? Hub.sunD : Hub.lavD, fontWeight: FontWeight.w800, fontSize: 12.5)),
+              ),
+          ]),
+          const SizedBox(height: 4),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(next.start.isEmpty ? '—' : next.start, style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w900, letterSpacing: -2, height: 1, color: Hub.ink)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(untilText(next, now), style: const TextStyle(color: Hub.navy, fontWeight: FontWeight.w800, fontSize: 15)),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(next.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, height: 1.25)),
+          const SizedBox(height: 2),
+          Text(
+            [if (next.place.isNotEmpty) next.place, if (next.end.isNotEmpty) '${next.start}–${next.end}', if (next.teacher.isNotEmpty) next.teacher].join(' · '),
+            style: const TextStyle(color: Hub.ink2, fontSize: 14),
+          ),
+        ],
+        if (exam != null && !(next?.isExam == true && next?.title == exam.title)) ...[
+          if (next != null) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1)),
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(color: Hub.sun, borderRadius: BorderRadius.circular(12)),
+              child: Text(daysLeft(exam.date, now), style: const TextStyle(color: Hub.sunD, fontWeight: FontWeight.w800, fontSize: 13)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(exam.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5))),
+            const Icon(Icons.chevron_right_rounded, color: Hub.mute),
+          ]),
+        ],
+      ]),
+    );
+  }
+}
+
+class _StoryItem extends StatelessWidget {
+  const _StoryItem({required this.label, required this.child, required this.onTap, this.color = Hub.ink});
+  final String label;
+  final Color color;
   final Widget child;
   final VoidCallback onTap;
   @override
@@ -269,7 +377,7 @@ class _StoryItem extends StatelessWidget {
             child: Column(children: [
               StoryRing(child: SizedBox.expand(child: child)),
               const SizedBox(height: 6),
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Hub.ink)),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: color, fontWeight: FontWeight.w600)),
             ]),
           ),
         ),
@@ -292,9 +400,8 @@ class _Post extends StatelessWidget {
     final img = dataUrlBytes(post['image'] as String?);
     final cohort = post['cohort'] as Map<String, dynamic>?;
     final teacher = a['role'] == 'teacher';
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Hub.line))),
+    return SkyCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Avatar(name: a['username'] ?? '', image: a['avatar'], size: 42),
@@ -404,8 +511,9 @@ class _CommentsState extends State<_Comments> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Сэтгэгдэл'), shape: const Border(bottom: BorderSide(color: Hub.line))),
+    return SkyScaffold(
+      sheet: true,
+      appBar: skyAppBar(context, 'Сэтгэгдэл'),
       body: Column(children: [
         Expanded(
           child: _comments.isEmpty
@@ -595,8 +703,9 @@ class _NewsListScreenState extends State<NewsListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Сургуулийн мэдээ')),
+    return SkyScaffold(
+      sheet: true,
+      appBar: skyAppBar(context, 'Сургуулийн мэдээ'),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading || _error != null || _items.isEmpty
@@ -654,8 +763,9 @@ class _NewsDetailState extends State<NewsDetail> {
   @override
   Widget build(BuildContext context) {
     final n = _item;
-    return Scaffold(
-      appBar: AppBar(),
+    return SkyScaffold(
+      sheet: true,
+      appBar: skyAppBar(context, 'Мэдээ'),
       body: n == null
           ? Status(loading: _error == null, error: _error)
           : SelectionArea(

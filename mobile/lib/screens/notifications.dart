@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../theme.dart';
+import '../sky.dart';
 import '../widgets.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -38,8 +39,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Мэдэгдэл')),
+    return SkyScaffold(
+      sheet: true,
+      appBar: skyAppBar(context, 'Мэдэгдэл'),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading || _error != null || _items.isEmpty
