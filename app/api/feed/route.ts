@@ -22,6 +22,7 @@ export const GET = route(({ user }) => {
   const comments = db
     .prepare(`SELECT pc.id, pc.post_id, pc.content, pc.created_at, ${PUB.replace(/u\.id/, "u.id AS user_id")} FROM post_comments pc JOIN users u ON u.id = pc.user_id WHERE pc.post_id IN (${ids}) ORDER BY pc.id`)
     .all() as { post_id: number }[];
+  const saved = new Set((db.prepare(`SELECT post_id FROM post_saves WHERE user_id = ? AND post_id IN (${ids})`).all(user.id) as { post_id: number }[]).map((r) => r.post_id));
   const mentionIds = [...new Set(posts.flatMap((p) => JSON.parse(p.mentions) as number[]))];
   const names = new Map<number, string>();
   if (mentionIds.length)
@@ -42,6 +43,7 @@ export const GET = route(({ user }) => {
         myReaction: rs.find((r) => r.user_id === user.id)?.type ?? null,
         comments: comments.filter((c) => c.post_id === p.id),
         mine: p.user_id === user.id,
+        saved: saved.has(p.id),
       };
     }),
   };

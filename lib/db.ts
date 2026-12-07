@@ -85,6 +85,12 @@ function open() {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS post_saves (
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (post_id, user_id)
+    );
+
     -- Friends
     CREATE TABLE IF NOT EXISTS friendships (
       id           INTEGER PRIMARY KEY AUTOINCREMENT,

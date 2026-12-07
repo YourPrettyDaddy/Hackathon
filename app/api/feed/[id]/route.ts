@@ -14,7 +14,7 @@ function visiblePost(postId: number, userId: number) {
   return p;
 }
 
-/** React (body.reaction, null to remove) or comment (body.comment). */
+/** React (body.reaction, null to remove), save for later (body.save) or comment (body.comment). */
 export const POST = route<{ id: string }>(({ user, params, body }) => {
   const post = visiblePost(id(params.id), user.id);
   if ("reaction" in body) {
@@ -23,6 +23,11 @@ export const POST = route<{ id: string }>(({ user, params, body }) => {
       if (!TYPES.includes(body.reaction)) bad("Буруу реакц.");
       db.prepare("INSERT INTO post_reactions (post_id, user_id, type) VALUES (?,?,?) ON CONFLICT (post_id, user_id) DO UPDATE SET type = excluded.type").run(post.id, user.id, body.reaction);
     }
+    return;
+  }
+  if ("save" in body) {
+    if (body.save) db.prepare("INSERT OR IGNORE INTO post_saves (post_id, user_id) VALUES (?, ?)").run(post.id, user.id);
+    else db.prepare("DELETE FROM post_saves WHERE post_id = ? AND user_id = ?").run(post.id, user.id);
     return;
   }
   const comment = text(body.comment, 1000);

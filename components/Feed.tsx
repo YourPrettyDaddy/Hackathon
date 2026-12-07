@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, GraduationCap, ImagePlus, ListFilter, Megaphone, MessageCircle, Newspaper, SearchX, SendHorizontal, SmilePlus, ThumbsUp, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { Bookmark, CalendarDays, Check, GraduationCap, ImagePlus, ListFilter, Megaphone, MessageCircle, Newspaper, SearchX, SendHorizontal, SmilePlus, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
 import Avatar from "./Avatar";
 import { api, resizeImage, sqlDate, timeAgo, WEEKDAYS, ymd, type PublicUser } from "@/lib/client";
 
 type Comment = { id: number; user_id: number; username: string; avatar: string; content: string; created_at: string };
 type Post = {
-  id: number; content: string; image: string; created_at: string; mine: boolean;
+  id: number; content: string; image: string; created_at: string; mine: boolean; saved: boolean;
   cohort: { id: number; name: string } | null;
   mentions: { id: number; username: string }[];
   author: PublicUser;
@@ -28,23 +29,34 @@ const REACTIONS = [
 ];
 const emojiOf = (type: string) => REACTIONS.find((r) => r.type === type)?.emoji ?? "👍";
 
-const WHEN = [
+const TABS = [
   { id: "all", label: "Бүгд" },
+  { id: "official", label: "Зарлал" },
+  { id: "students", label: "Оюутнууд" },
+  { id: "saved", label: "Хадгалсан" },
+] as const;
+const WHEN = [
+  { id: "all", label: "Бүх цаг үе" },
   { id: "today", label: "Өнөөдөр" },
   { id: "week", label: "Энэ долоо хоног" },
 ] as const;
-const KINDS = [
-  { id: "all", label: "Бүх нийтлэл" },
-  { id: "class", label: "Ангийн зарлал" },
-  { id: "mine", label: "Миний нийтлэл" },
-] as const;
+
+/** What kind of post this is, for its tag: an announcement to a class, a teacher's post, or a student's. */
+function kindOf(p: Post) {
+  if (p.cohort) return { tone: "blue", label: "Ангийн зарлал", official: true };
+  if (p.author.role === "teacher") return { tone: "green", label: "Багш", official: true };
+  return { tone: "purple", label: "Оюутан", official: false };
+}
+
+type Day = { classes: { id: number; weekday: number; start_time: string }[]; events: { id: number; title: string; date: string; kind: string }[] };
 
 export default function Feed({ me }: { me: PublicUser }) {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [cohorts, setCohorts] = useState<Cohort[]>([]);
+  const [day, setDay] = useState<Day | null>(null);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("all");
   const [when, setWhen] = useState<(typeof WHEN)[number]["id"]>("all");
-  const [kind, setKind] = useState<(typeof KINDS)[number]["id"]>("all");
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
 
@@ -54,6 +66,7 @@ export default function Feed({ me }: { me: PublicUser }) {
   useEffect(() => {
     load();
     const t = setInterval(load, 15000);
+    api<Day>("/api/calendar").then(setDay).catch(() => {});
     if (me.role === "teacher") api<{ cohorts: Cohort[] }>("/api/cohorts").then((d) => setCohorts(d.cohorts)).catch(() => {});
     return () => clearInterval(t);
   }, [load, me.role]);
@@ -81,40 +94,76 @@ export default function Feed({ me }: { me: PublicUser }) {
       const key = ymd(d);
       if (when === "today" && key !== today) continue;
       if (when === "week" && key < weekStart) continue;
-      if (kind === "class" && !p.cohort) continue;
-      if (kind === "mine" && !p.mine) continue;
+      if (tab === "official" && !kindOf(p).official) continue;
+      if (tab === "students" && kindOf(p).official) continue;
+      if (tab === "saved" && !p.saved) continue;
       const title = key === today ? "Өнөөдөр" : key === yesterday ? "Өчигдөр" : `${WEEKDAYS[(d.getDay() || 7) - 1]}, ${d.getMonth() + 1}-р сарын ${d.getDate()}`;
       const last = out.at(-1);
       if (last?.key === key) last.posts.push(p);
       else out.push({ key, title, posts: [p] });
     }
     return out;
-  }, [posts, when, kind]);
+  }, [posts, when, tab]);
 
-  const filtered = when !== "all" || kind !== "all";
+  const filtered = when !== "all" || tab !== "all";
+  const count = (id: string) => (posts ?? []).filter((p) => (id === "official" ? kindOf(p).official : id === "saved" ? p.saved : false)).length;
+
+  // The banner's one line about the day ahead.
+  const summary = useMemo(() => {
+    if (!day) return "";
+    const now = new Date();
+    const today = ymd(now);
+    const classes = day.classes.filter((c) => c.weekday === (now.getDay() || 7)).length;
+    const exam = day.events.filter((e) => e.kind === "exam" && e.date >= today)[0];
+    const left = exam ? Math.round((new Date(exam.date + "T00:00:00").getTime() - new Date(today + "T00:00:00").getTime()) / 86400000) : 0;
+    const first = classes ? `Өнөөдөр ${classes} хичээлтэй.` : "Өнөөдөр хичээлгүй өдөр.";
+    return exam ? `${first} Дараагийн шалгалт ${left === 0 ? "өнөөдөр" : `${left} хоногийн дараа`}: ${exam.title}.` : first;
+  }, [day]);
+  const firstName = me.username.split(/[.\s]/).filter(Boolean).pop() || me.username;
 
   return (
     <div className="page">
       <div className="page-inner feed">
         <h1 className="sr-only">Мэдээ</h1>
+        <section className="hero">
+          <div>
+            <h2>Сайн уу, {firstName}</h2>
+            <p>{summary || "Ангийнхны мэдээ, зарлал, өдрийн хуваарь нэг дор."}</p>
+            <div className="hero-actions">
+              <Link href="/calendar" className="btn btn-light small"><CalendarDays size={15} /> Хуваарь харах</Link>
+              <Link href="/chat" className="btn btn-glass small"><Sparkles size={15} /> AI-аас асуух</Link>
+            </div>
+          </div>
+          <svg className="hero-art" viewBox="0 0 220 150" aria-hidden="true">
+            <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+              <path d="M70 52l40-22 40 22-40 22z" /><path d="M70 52v44l40 22V74z" /><path d="M150 52v44l-40 22" />
+              <path d="M120 24l34-18 34 18-34 18z" opacity=".55" /><path d="M188 24v36l-34 18V42" opacity=".55" />
+              <path d="M24 86l30-16 30 16-30 16z" opacity=".4" /><path d="M24 86v32l30 16v-32" opacity=".4" />
+            </g>
+          </svg>
+        </section>
+
         <Composer me={me} cohorts={cohorts} onPosted={load} />
 
         <div className="feed-filters">
-          <div className="pills" role="group" aria-label="Хугацаагаар шүүх">
-            {WHEN.map((w) => (
-              <button key={w.id} className="pill" aria-pressed={when === w.id} onClick={() => setWhen(w.id)}>{w.label}</button>
+          <div className="utabs" role="tablist" aria-label="Нийтлэлийн төрөл">
+            {TABS.map((t) => (
+              <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+                {t.label}
+                {(t.id === "official" || t.id === "saved") && count(t.id) > 0 && <span className="count">{count(t.id)}</span>}
+              </button>
             ))}
           </div>
           <div className="filter-wrap" ref={filterRef}>
-            <button className="pill filter-btn" data-on={kind !== "all"} aria-expanded={filterOpen} aria-haspopup="menu" onClick={() => setFilterOpen((o) => !o)}>
-              <ListFilter size={16} aria-hidden="true" /> {kind === "all" ? "Шүүлтүүр" : KINDS.find((k) => k.id === kind)!.label}
+            <button className="pill filter-btn" data-on={when !== "all"} aria-expanded={filterOpen} aria-haspopup="menu" onClick={() => setFilterOpen((o) => !o)}>
+              <ListFilter size={16} aria-hidden="true" /> {when === "all" ? "Шүүлтүүр" : WHEN.find((w) => w.id === when)!.label}
             </button>
             {filterOpen && (
               <div className="pop menu" role="menu">
-                {KINDS.map((k) => (
-                  <button key={k.id} role="menuitemradio" aria-checked={kind === k.id} onClick={() => { setKind(k.id); setFilterOpen(false); }}>
-                    {k.label}
-                    {kind === k.id && <Check size={16} aria-hidden="true" />}
+                {WHEN.map((w) => (
+                  <button key={w.id} role="menuitemradio" aria-checked={when === w.id} onClick={() => { setWhen(w.id); setFilterOpen(false); }}>
+                    {w.label}
+                    {when === w.id && <Check size={16} aria-hidden="true" />}
                   </button>
                 ))}
               </div>
@@ -133,10 +182,10 @@ export default function Feed({ me }: { me: PublicUser }) {
         )}
         {posts && posts.length > 0 && groups.length === 0 && (
           <div className="blank">
-            <span className="blank-icon" aria-hidden="true"><SearchX size={24} /></span>
-            <strong>Энд нийтлэл алга</strong>
-            <p>Сонгосон шүүлтүүрт тохирох нийтлэл олдсонгүй.</p>
-            <button className="btn btn-secondary small" style={{ marginTop: 12 }} onClick={() => { setWhen("all"); setKind("all"); }}>Шүүлтүүр арилгах</button>
+            <span className="blank-icon" aria-hidden="true">{tab === "saved" ? <Bookmark size={24} /> : <SearchX size={24} />}</span>
+            <strong>{tab === "saved" ? "Хадгалсан нийтлэл алга" : "Энд нийтлэл алга"}</strong>
+            <p>{tab === "saved" ? "Дараа унших нийтлэлээ хавчуургын товчоор хадгалаарай." : "Сонгосон шүүлтүүрт тохирох нийтлэл олдсонгүй."}</p>
+            <button className="btn btn-secondary small" style={{ marginTop: 12 }} onClick={() => { setWhen("all"); setTab("all"); }}>Бүх нийтлэл рүү буцах</button>
           </div>
         )}
         {groups.map((g) => (
@@ -268,11 +317,13 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
   const [picker, setPicker] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [saved, setSaved] = useState(post.saved);
   const pickerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setMine(post.myReaction);
     setCounts(post.reactions);
-  }, [post.myReaction, post.reactions]);
+    setSaved(post.saved);
+  }, [post.myReaction, post.reactions, post.saved]);
   useEffect(() => {
     if (!picker) return;
     const onClick = (e: MouseEvent) => !pickerRef.current?.contains(e.target as Node) && setPicker(false);
@@ -299,6 +350,12 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
     await api(`/api/feed/${post.id}`, "POST", { reaction: next }).catch(reload);
   }
 
+  async function toggleSave() {
+    setSaved(!saved);
+    await api(`/api/feed/${post.id}`, "POST", { save: !saved }).catch(() => setSaved(saved));
+    reload();
+  }
+
   async function sendComment(e: React.FormEvent) {
     e.preventDefault();
     if (!comment.trim()) return;
@@ -313,6 +370,7 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
   }
 
   const mentionsMe = post.mentions.some((m) => m.id === me.id);
+  const kind = kindOf(post);
   const used = REACTIONS.filter((r) => counts[r.type] > 0);
   const total = used.reduce((n, r) => n + counts[r.type], 0);
   const long = post.content.length > 420 || post.content.split("\n").length > 7;
@@ -324,13 +382,16 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
         <div className="post-who">
           <div className="post-name">
             <strong>{post.author.username}</strong>
-            {post.author.role === "teacher"
-              ? <span className="role-chip"><GraduationCap size={13} aria-hidden="true" /> Багш</span>
-              : post.author.student_code && <span className="role-chip">{post.author.student_code}</span>}
+            <span className="tag" data-tone={kind.tone}>
+              {kind.tone === "green" && <GraduationCap size={12} aria-hidden="true" />}
+              {kind.tone === "blue" && <Megaphone size={12} aria-hidden="true" />}
+              {kind.label}
+            </span>
           </div>
           <div className="post-meta">
+            {post.author.student_code && <>{post.author.student_code} · </>}
             {timeAgo(post.created_at)}
-            {post.cohort && <> · <Megaphone size={13} aria-hidden="true" /> {post.cohort.name}</>}
+            {post.cohort && <> · {post.cohort.name}</>}
           </div>
         </div>
         {post.mine && (confirming ? (
@@ -384,6 +445,9 @@ function PostCard({ post, me, reload }: { post: Post; me: PublicUser; reload: ()
           )}
           <button onClick={() => setShowComments((s) => !s)} aria-expanded={showComments}>
             <MessageCircle size={16} aria-hidden="true" /> {post.comments.length > 0 ? `${post.comments.length} сэтгэгдэл` : "Сэтгэгдэл"}
+          </button>
+          <button onClick={toggleSave} aria-pressed={saved} className="save-btn">
+            <Bookmark size={16} aria-hidden="true" /> {saved ? "Хадгалсан" : "Хадгалах"}
           </button>
         </div>
       </footer>

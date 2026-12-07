@@ -16,26 +16,32 @@ type ShellUser = { username: string; email: string; avatar: string; role: "stude
 type Notification = { id: number; text: string; link: string; read: number; created_at: string };
 type NavItem = { href: string; label: string; short?: string; icon: LucideIcon; teacherOnly?: boolean };
 
-/** The menu, in runs: the student's own sections, then the school's, then settings under a line. */
-const GROUPS: { label?: string; divider?: boolean; items: NavItem[] }[] = [
+/** The menu, in labelled sections, so each part of campus life has its own place. */
+const GROUPS: { label: string; items: NavItem[] }[] = [
   {
+    label: "Өдөр тутам",
     items: [
       { href: "/feed", label: "Мэдээ", icon: Newspaper },
-      { href: "/messages", label: "Чат", icon: MessageCircle },
       { href: "/calendar", label: "Календарь", icon: CalendarDays },
-      { href: "/documents", label: "Баримт бичиг", short: "Баримт", icon: FileText },
-      { href: "/chat", label: "AI туслах", short: "AI", icon: Sparkles },
+      { href: "/messages", label: "Чат", icon: MessageCircle },
     ],
   },
   {
-    label: "Сургууль",
+    label: "Суралцахуй",
+    items: [
+      { href: "/chat", label: "AI туслах", short: "AI", icon: Sparkles },
+      { href: "/documents", label: "Баримт бичиг", short: "Баримт", icon: FileText },
+      { href: "/handbook", label: "Журам, стандарт", short: "Журам", icon: BookOpen },
+    ],
+  },
+  {
+    label: "Хамт олон",
     items: [
       { href: "/friends", label: "Найзууд", icon: Users },
-      { href: "/handbook", label: "Журам, стандарт", short: "Журам", icon: BookOpen },
       { href: "/teacher", label: "Багшийн хэсэг", short: "Багш", icon: GraduationCap, teacherOnly: true },
     ],
   },
-  { divider: true, items: [{ href: "/settings", label: "Тохиргоо", icon: Settings }] },
+  { label: "Бүртгэл", items: [{ href: "/settings", label: "Тохиргоо", icon: Settings }] },
 ];
 
 /** Pages that need the full width between the bars, so the right bar steps aside. */
@@ -162,8 +168,8 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
               const items = group.items.filter((i) => !i.teacherOnly || user.role === "teacher");
               return (
                 <div key={items[0].href}>
-                  {group.label && <p className="lb-label">{group.label}</p>}
-                  {(group.divider || group.label) && <hr className={group.label ? "lb-rule rail-only" : "lb-rule"} />}
+                  <p className="lb-label">{group.label}</p>
+                  <hr className="lb-rule rail-only" />
                   {items.map(({ href, label, short, icon: Icon }) => (
                     <Link key={href} href={href} className="lb-link" aria-current={pathname.startsWith(href) ? "page" : undefined}>
                       <Icon size={20} aria-hidden="true" />
@@ -176,6 +182,14 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
               );
             })}
           </nav>
+          <div className="lb-foot">
+            <Avatar user={user} size={38} />
+            <span>
+              <strong>{user.username}</strong>
+              <small>{user.role === "teacher" ? "Багш" : user.student_code || user.email}</small>
+            </span>
+            <button className="icon-btn" onClick={logout} aria-label="Гарах" title="Гарах"><LogOut size={17} /></button>
+          </div>
         </aside>
 
         <div id="main" className="main" tabIndex={-1}>
