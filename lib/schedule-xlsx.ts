@@ -1,7 +1,11 @@
 // Excel import/export for the calendar (browser only; SheetJS is loaded on demand).
-import { WEEKDAYS } from "./client";
+// Kept free of client-only imports so the parser can be tested with plain node.
+const WEEKDAYS = ["Даваа", "Мягмар", "Лхагва", "Пүрэв", "Баасан", "Бямба", "Ням"];
 
-export type ScheduleRow = { code: string; name: string; date: string; time: string; room: string; teacher: string; raw: string };
+export type ScheduleRow = {
+  code: string; name: string; grp: string; date: string; time: string; end: string;
+  room: string; mode: string; teacher: string; raw: string;
+};
 
 const CODE_RE = /^[A-Z]{2,4}[\s-]?\d{3,4}[A-Z]?$/;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -43,7 +47,20 @@ export function parseTime(v: unknown): string {
   return m ? `${pad(+m[1])}:${m[2]}` : "";
 }
 
+/** "07:40 09:30", "07:40-09:30", "7.40–9.30" → ["07:40", "09:30"]; a single time → [t, ""]. */
+export function parseTimeRange(v: unknown): [string, string] {
+  if (typeof v === "string") {
+    const m = v.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b\D+?\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/);
+    if (m) return [`${pad(+m[1])}:${m[2]}`, `${pad(+m[3])}:${m[4]}`];
+  }
+  return [parseTime(v), ""];
+}
+
+// Order matters: the first unclaimed match wins, so the more specific titles come first
+// (e.g. the UFE exam-format header "Танхимд цаасаар / Ам шалгалт / Мүүдлэ" also contains "танхим").
 const HEADERS: [keyof ScheduleRow, RegExp][] = [
+  ["grp", /групп|group|анги/i],
+  ["mode", /цаасаар|мүүдлэ|moodle|хэлбэр|ам шалгалт/i],
   ["code", /код|code|индекс/i],
   ["teacher", /багш|teacher/i],
   ["room", /өрөө|танхим|байр|room/i],
@@ -59,11 +76,26 @@ const HEADERS: [keyof ScheduleRow, RegExp][] = [
  * Dates in merged cells (written once for several rows) are carried down.
  */
 export async function parseScheduleWorkbook(file: File): Promise<ScheduleRow[]> {
+  return parseScheduleBuffer(await file.arrayBuffer());
+}
+
+export async function parseScheduleBuffer(data: ArrayBuffer | Uint8Array): Promise<ScheduleRow[]> {
   const XLSX = await import("xlsx");
-  const wb = XLSX.read(await file.arrayBuffer());
+  const wb = XLSX.read(data);
   const out: ScheduleRow[] = [];
   for (const name of wb.SheetNames) {
-    const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: "" });
+    const ws = wb.Sheets[name];
+    // Merged cells (one date/room written across several groups) only hold a value in the top-left cell.
+    for (const m of ws["!merges"] ?? []) {
+      const top = ws[XLSX.utils.encode_cell(m.s)];
+      if (!top) continue;
+      for (let r = m.s.r; r <= m.e.r; r++)
+        for (let c = m.s.c; c <= m.e.c; c++) {
+          const ref = XLSX.utils.encode_cell({ r, c });
+          if (!ws[ref] || ws[ref].v == null || ws[ref].v === "") ws[ref] = { ...top };
+        }
+    }
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: "" });
     let cols: Partial<Record<keyof ScheduleRow, number>> = {};
     let lastDate = parseDate(name); // some files put one exam day per sheet
     let lastTime = "";
@@ -75,7 +107,7 @@ export async function parseScheduleWorkbook(file: File): Promise<ScheduleRow[]> 
       // A header row: several cells match known column titles.
       const found: Partial<Record<keyof ScheduleRow, number>> = {};
       cells.forEach((c, i) => {
-        if (typeof c !== "string" || c.length > 40) return;
+        if (typeof c !== "string" || c.length > 80) return;
         const hit = HEADERS.find(([k, re]) => re.test(c) && found[k] === undefined);
         if (hit) found[hit[0]] = i;
       });
@@ -87,7 +119,8 @@ export async function parseScheduleWorkbook(file: File): Promise<ScheduleRow[]> 
       const at = (k: keyof ScheduleRow) => (cols[k] !== undefined ? cells[cols[k]!] : undefined);
       const code = String(at("code") || strings.find((s) => CODE_RE.test(s.toUpperCase())) || "").toUpperCase().replace(/[\s-]/g, "");
       let date = parseDate(at("date")) || cells.map(parseDate).find(Boolean) || "";
-      let time = parseTime(at("time")) || cells.map(parseTime).find(Boolean) || "";
+      let [time, end] = parseTimeRange(at("time"));
+      if (!time) [time, end] = parseTimeRange(cells.find((c) => parseTime(c)) ?? "");
       if (date) { lastDate = date; if (time) lastTime = time; }
       else { date = lastDate; if (!time) time = lastTime; }
       const courseName =
@@ -99,9 +132,12 @@ export async function parseScheduleWorkbook(file: File): Promise<ScheduleRow[]> 
       out.push({
         code,
         name: courseName,
+        grp: String(at("grp") ?? "").trim().replace(/\.0+$/, ""),
         date,
         time,
+        end,
         room: String(at("room") ?? "").trim(),
+        mode: String(at("mode") ?? "").replace(/\s+/g, " ").trim(),
         teacher: String(at("teacher") ?? "").trim(),
         raw: cells.filter((c) => c !== "").join(" | ").slice(0, 600),
       });

@@ -34,7 +34,8 @@ const fixture: InfosysSchedule = {
 const out = slotsToClasses(fixture);
 assert.equal(out.length, 9, "9 unique slots");
 assert.deepEqual(out.map((c) => c.weekday), [1, 1, 3, 3, 4, 4, 5, 5, 5], "sorted by day");
-assert.deepEqual(out[0], { title: "Философи", code: "HSS241", kind: "lecture", weekday: 1, start: "10:40", end: "11:30", room: "Цахим", teacher: "Д.ЦОГЗОЛСҮРЭН" });
+assert.deepEqual(out[0], { title: "Философи", code: "HSS241", kind: "lecture", weekday: 1, start: "10:40", end: "11:30", room: "Цахим", teacher: "Д.ЦОГЗОЛСҮРЭН", group: "614" });
+assert.equal(out.find((c) => c.code === "MAT115")!.group, "1-637", "registered group comes from myCurrentLessons");
 const kor = out.find((c) => c.code === "KOR111")!;
 assert.equal(kor.title, "Солонгос хэл");
 assert.equal(kor.room, "B303");

@@ -72,6 +72,7 @@ export default function Calendar() {
       const rows = await parseScheduleWorkbook(file);
       if (!rows.length) throw new Error("Файлаас шалгалтын мөр олдсонгүй. Хичээлийн код, огноо бүхий хүснэгт мөн эсэхийг шалгана уу.");
       const { imported } = await api("/api/calendar", "POST", { schedule: rows });
+      load(); // the infosys term may now end before the first final
       setScheduleRows(imported);
       setStatus({ ok: true, text: `Шалгалтын хуваариас ${imported} мөр уншлаа. Одоо «Шалгалтаа олох» товчийг дарна уу.` });
     } catch (err) {
@@ -85,11 +86,12 @@ export default function Calendar() {
     setBusy("match");
     setStatus(null);
     try {
-      const { added } = await api<{ added: { title: string; date: string }[] }>("/api/calendar", "POST", { match: true });
+      const { added, ambiguous } = await api<{ added: { title: string; date: string }[]; ambiguous: string[] }>("/api/calendar", "POST", { match: true });
+      const skipped = ambiguous?.length ? ` ${ambiguous.join(", ")}: группээ мэдэхгүй тул алгаслаа — infosys-ээс хуваариа татвал групп тань тодорхой болно.` : "";
       if (!classes.length) setStatus({ ok: false, text: "Эхлээд хичээлүүдээ (кодтой нь) нэмнэ үү — шалгалтыг хичээлийн кодоор хайдаг." });
-      else if (!added.length) setStatus({ ok: false, text: "Таны хичээлийн кодуудад тохирох шинэ шалгалт хуваариас олдсонгүй." });
+      else if (!added.length) setStatus({ ok: false, text: "Таны хичээлийн кодуудад тохирох шинэ шалгалт хуваариас олдсонгүй." + skipped });
       else {
-        setStatus({ ok: true, text: `${added.length} шалгалт календарьт нэмэгдлээ.` });
+        setStatus({ ok: true, text: `${added.length} шалгалт календарьт нэмэгдлээ.` + skipped });
         const first = added.map((a) => a.date).sort()[0];
         setSelected(first);
         setCursor(new Date(+first.slice(0, 4), +first.slice(5, 7) - 1, 1));

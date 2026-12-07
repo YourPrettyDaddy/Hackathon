@@ -211,15 +211,31 @@ function open() {
       connected_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  // Additive column migrations. Several processes can open a fresh DB at once (e.g. `next build`
+  // workers), so a column another process just added is not an error.
+  const addColumn = (table: string, col: string, def: string) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (cols.some((c) => c.name === col)) return;
+    try {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    } catch (e) {
+      if (!/duplicate column/i.test(String(e))) throw e;
+    }
+  };
   // classes.source: 'manual' rows are the student's own; 'infosys' rows are replaced on every sync.
-  const classCols = db.prepare("PRAGMA table_info(classes)").all() as { name: string }[];
-  if (!classCols.some((c) => c.name === "source")) db.exec("ALTER TABLE classes ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
+  addColumn("classes", "source", "TEXT NOT NULL DEFAULT 'manual'");
   // Optional term range (YYYY-MM-DD) — a weekly class only shows on dates inside it. NULL = open-ended.
-  if (!classCols.some((c) => c.name === "valid_from")) db.exec("ALTER TABLE classes ADD COLUMN valid_from TEXT");
-  if (!classCols.some((c) => c.name === "valid_to")) db.exec("ALTER TABLE classes ADD COLUMN valid_to TEXT");
-  const linkCols = db.prepare("PRAGMA table_info(infosys_links)").all() as { name: string }[];
-  if (!linkCols.some((c) => c.name === "term_from"))
-    db.exec("ALTER TABLE infosys_links ADD COLUMN term_from TEXT; ALTER TABLE infosys_links ADD COLUMN term_to TEXT; ALTER TABLE infosys_links ADD COLUMN term_semester INTEGER;");
+  addColumn("classes", "valid_from", "TEXT");
+  addColumn("classes", "valid_to", "TEXT");
+  // The student's registered group for the course (infosys lessonGroupCode) — finals are scheduled per group.
+  addColumn("classes", "grp", "TEXT NOT NULL DEFAULT ''");
+  addColumn("exam_schedule", "grp", "TEXT NOT NULL DEFAULT ''");
+  addColumn("exam_schedule", "end_time", "TEXT NOT NULL DEFAULT ''");
+  addColumn("exam_schedule", "mode", "TEXT NOT NULL DEFAULT ''");
+  // term_semester is set only when the student edits the term by hand (re-sync then keeps it).
+  addColumn("infosys_links", "term_from", "TEXT");
+  addColumn("infosys_links", "term_to", "TEXT");
+  addColumn("infosys_links", "term_semester", "INTEGER");
   return db;
 }
 
@@ -276,7 +292,7 @@ export function areFriends(a: number, b: number) {
 export type ClassRow = {
   id: number; title: string; code: string; kind: string; weekday: number;
   start_time: string; end_time: string; room: string; teacher: string;
-  source: string; valid_from: string | null; valid_to: string | null;
+  source: string; valid_from: string | null; valid_to: string | null; grp: string;
 };
 export type EventRow = {
   id: number; exam_id: number | null; title: string; kind: string; date: string;
@@ -310,8 +326,8 @@ export function addClass(userId: number, c: Record<string, unknown>, source: "ma
   if (end <= start) return "Дуусах цаг эхлэх цагаас хойш байх ёстой.";
   const kind = ["lecture", "seminar", "lab"].includes(str(c.kind)) ? str(c.kind) : "lecture";
   const info = db
-    .prepare("INSERT INTO classes (user_id, title, code, kind, weekday, start_time, end_time, room, teacher, source, valid_from, valid_to) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
-    .run(userId, title, str(c.code, 20).toUpperCase(), kind, weekday, start, end, str(c.room, 60), str(c.teacher, 80), source,
+    .prepare("INSERT INTO classes (user_id, title, code, kind, weekday, start_time, end_time, room, teacher, source, grp, valid_from, valid_to) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run(userId, title, str(c.code, 20).toUpperCase(), kind, weekday, start, end, str(c.room, 60), str(c.teacher, 80), source, normGroup(c.group ?? c.grp),
       DATE_RE.test(str(c.valid_from, 10)) ? str(c.valid_from, 10) : null, DATE_RE.test(str(c.valid_to, 10)) ? str(c.valid_to, 10) : null);
   return Number(info.lastInsertRowid);
 }
@@ -328,15 +344,25 @@ export function addEvent(userId: number, e: Record<string, unknown>, examId: num
   return Number(info.lastInsertRowid);
 }
 
+/** "614", 614, "614.0", " 1-637 " → comparable group code. */
+export const normGroup = (v: unknown) => String(v ?? "").trim().replace(/\.0+$/, "").replace(/\s+/g, "").toUpperCase().slice(0, 30);
+
+type ExamRow = { code: string; name: string; grp: string; date: string; time: string; end_time: string; room: string; mode: string };
+
 /**
- * Match the imported school-wide exam schedule against the student's own classes
- * (by course code, falling back to the course name) and add the exams to their calendar.
+ * Match the imported school-wide exam schedule against the student's own classes and add the exams
+ * to their calendar. Finals are per group, so when the class knows the student's group (infosys import)
+ * only that group's slot is used; a course with several differently-timed groups and no known group
+ * is skipped rather than flooding the calendar.
  */
-export function matchExams(userId: number): { added: { title: string; date: string; time: string }[]; scheduleRows: number } {
+export function matchExams(userId: number): {
+  added: { title: string; date: string; time: string }[]; scheduleRows: number; ambiguous: string[];
+} {
   const scheduleRows = (db.prepare("SELECT COUNT(*) AS n FROM exam_schedule").get() as { n: number }).n;
   const classes = listClasses(userId);
   const seen = new Set<string>();
   const added: { title: string; date: string; time: string }[] = [];
+  const ambiguous: string[] = [];
   const exists = db.prepare("SELECT 1 FROM events WHERE user_id = ? AND kind = 'exam' AND title = ? AND date = ?");
   for (const c of classes) {
     const key = (c.code || c.title).toUpperCase();
@@ -344,16 +370,23 @@ export function matchExams(userId: number): { added: { title: string; date: stri
     seen.add(key);
     const rows = (c.code
       ? db.prepare("SELECT * FROM exam_schedule WHERE REPLACE(UPPER(code), ' ', '') = ?").all(c.code.replace(/\s/g, "").toUpperCase())
-      : db.prepare("SELECT * FROM exam_schedule WHERE name LIKE ?").all(`%${c.title}%`)) as {
-      code: string; name: string; date: string; time: string; room: string;
-    }[];
-    for (const r of rows) {
-      if (!DATE_RE.test(r.date)) continue;
-      const title = `${c.title} — улирлын шалгалт`;
+      : db.prepare("SELECT * FROM exam_schedule WHERE name LIKE ?").all(`%${c.title}%`)) as ExamRow[];
+    let pick = rows.filter((r) => DATE_RE.test(r.date));
+    if (!pick.length) continue;
+    const groups = new Set(classes.filter((x) => (x.code || x.title).toUpperCase() === key && x.grp).map((x) => normGroup(x.grp)));
+    const mine = pick.filter((r) => r.grp && groups.has(normGroup(r.grp)));
+    if (mine.length) pick = mine;
+    else if (new Set(pick.map((r) => `${r.date} ${r.time}`)).size > 1) {
+      ambiguous.push(c.code || c.title);
+      continue;
+    }
+    for (const r of pick) {
+      const title = `${c.title} — эцсийн шалгалт`;
       if (exists.get(userId, title, r.date)) continue;
-      const id = addEvent(userId, { title, date: r.date, start: r.time, location: r.room, kind: "exam", note: "Шалгалтын хуваариас автоматаар нэмэгдсэн." });
+      const note = ["Шалгалтын хуваариас автоматаар нэмэгдсэн.", r.mode, r.grp && `Групп ${r.grp}`].filter(Boolean).join(" · ");
+      const id = addEvent(userId, { title, date: r.date, start: r.time, end: r.end_time, location: r.room, kind: "exam", note });
       if (typeof id === "number") added.push({ title, date: r.date, time: r.time });
     }
   }
-  return { added, scheduleRows };
+  return { added, scheduleRows, ambiguous };
 }

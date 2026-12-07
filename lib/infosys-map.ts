@@ -35,6 +35,8 @@ export type InfosysSchedule = {
 export type HubClass = {
   title: string; code: string; kind: "lecture" | "seminar" | "lab";
   weekday: number; start: string; end: string; room: string; teacher: string;
+  /** The student's registered group (myCurrentLessons.lessonGroupCode) — finals are scheduled per group. */
+  group: string;
 };
 
 /** "БИЗНЕСИЙН ҮНДЭС" → "Бизнесийн үндэс" */
@@ -70,6 +72,7 @@ export function slotsToClasses(s: InfosysSchedule): HubClass[] {
       end: d.finishTime.slice(0, 5),
       room: d.roomNumber?.trim() || (lesson?.isOnline ? "Цахим" : ""),
       teacher: d.fullNameL?.trim() ?? "",
+      group: lesson?.lessonGroupCode?.trim() ?? "",
     });
   }
   return out.sort((a, b) => a.weekday - b.weekday || a.start.localeCompare(b.start));

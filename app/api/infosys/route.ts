@@ -1,7 +1,8 @@
 import { addClass, db } from "@/lib/db";
 import { ApiError, bad, route, text } from "@/lib/api";
 import { getSchedule, getSemesters, getToken, InfosysError, login, seal, unseal, type Semester } from "@/lib/infosys";
-import { defaultTerm, slotsToClasses, type Term } from "@/lib/infosys-map";
+import { slotsToClasses, type Term } from "@/lib/infosys-map";
+import { deriveTerm } from "@/lib/infosys-term";
 
 type Link = {
   enc_cookie: string; semesters: string; student_code: string; student_name: string; profession: string;
@@ -88,16 +89,10 @@ export const POST = route(async ({ user, body }) => {
 
       const rows = slotsToClasses(sched);
       const semesterName = semesters.find((s) => s.id === picked)?.semesterName ?? "";
-      // Keep a term the student edited for this semester; otherwise derive it (ends before their first final exam).
-      let term: Term | null =
-        link.term_semester === picked && link.term_from && link.term_to ? { from: link.term_from, to: link.term_to } : null;
-      if (!term) {
-        const codes = [...new Set(rows.map((r) => r.code.replace(/\s/g, "").toUpperCase()))];
-        const finals = codes.length
-          ? (db.prepare(`SELECT date FROM exam_schedule WHERE REPLACE(UPPER(code), ' ', '') IN (${codes.map(() => "?").join(",")})`).all(...codes) as { date: string }[]).map((r) => r.date)
-          : [];
-        term = defaultTerm(semesterName, finals);
-      }
+      // Keep a term the student set by hand for this semester (term_semester marks that);
+      // otherwise derive it — classes end the day before the first final exam.
+      const userTerm = link.term_semester === picked && !!link.term_from && !!link.term_to;
+      const term: Term | null = userTerm ? { from: link.term_from!, to: link.term_to! } : deriveTerm(semesterName, rows.map((r) => r.code));
       let replaced = 0;
       db.transaction(() => {
         db.prepare("DELETE FROM classes WHERE user_id = ? AND source = 'infosys'").run(user.id);
@@ -114,7 +109,7 @@ export const POST = route(async ({ user, body }) => {
           `UPDATE infosys_links SET enc_cookie = ?, student_code = ?, student_name = ?, profession = ?,
              last_sync = datetime('now'), last_semester = ?, term_from = ?, term_to = ?, term_semester = ? WHERE user_id = ?`
         ).run(seal(t.cookie), text(sched.studentCode, 20), text(sched.name, 80), text(sched.profession, 120), picked,
-          term?.from ?? null, term?.to ?? null, term ? picked : null, user.id);
+          term?.from ?? null, term?.to ?? null, userTerm ? picked : null, user.id);
       })();
       return {
         ...status(user.id),
