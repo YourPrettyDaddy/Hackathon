@@ -46,7 +46,7 @@ export const POST = route(({ user, body }) => {
   const create = db.transaction(() => {
     const info = db.prepare("INSERT INTO chats (is_group, name, created_by) VALUES (?,?,?)").run(isGroup ? 1 : 0, name, user.id);
     const ins = db.prepare("INSERT INTO chat_members (chat_id, user_id, enc_key) VALUES (?,?,?)");
-    for (const m of all) ins.run(info.lastInsertRowid, m, keys[m]);
+    for (const m of all) ins.run(info.lastInsertRowid, m, keys[m] as string);
     return Number(info.lastInsertRowid);
   });
   return { id: create() };

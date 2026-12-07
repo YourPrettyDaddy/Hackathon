@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowUp, Check, Copy, FileText, GraduationCap, ListChecks, RotateCcw, Square, Calculator } from "lucide-react";
+import Loader from "./Loader";
 import Markdown from "./Markdown";
 
 type Msg = { id: string; role: "user" | "assistant"; content: string; error?: string; pending?: boolean };
@@ -173,9 +174,7 @@ export default function Chat({ username, initial }: { username: string; initial:
                     <div className="brand-mark" aria-hidden="true">U</div>
                     <div style={{ minWidth: 0 }}>
                       {m.pending ? (
-                        <div className="typing" aria-label="Хариулт бичиж байна">
-                          <span /><span /><span />
-                        </div>
+                        <div className="loader-inline"><Loader size={64} label="Хариулт бичиж байна…" /></div>
                       ) : (
                         m.content && <Markdown>{m.content}</Markdown>
                       )}

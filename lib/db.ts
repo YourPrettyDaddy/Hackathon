@@ -1,19 +1,97 @@
-import Database from "better-sqlite3";
 import path from "node:path";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 
 const DB_PATH = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "hub.sqlite3");
 
+/**
+ * Database driver. better-sqlite3 (native) is used when it is installed — it has FTS5, which the AI knowledge
+ * search needs. Where its native build fails (it is an optionalDependency, so `npm install` still succeeds),
+ * Node's built-in node:sqlite is used instead; it has no FTS5, so lib/kb-search.ts falls back to a simple scan.
+ */
+type Row = Record<string, unknown>;
+export type Stmt = {
+  run(...params: unknown[]): { changes: number | bigint; lastInsertRowid: number | bigint };
+  get(...params: unknown[]): unknown;
+  all(...params: unknown[]): unknown[];
+};
+export type Db = {
+  prepare(sql: string): Stmt;
+  exec(sql: string): unknown;
+  close(): unknown;
+  transaction<T>(fn: () => T): () => T;
+  /** "better-sqlite3" | "node:sqlite" */
+  driver: string;
+};
+
 declare global {
   // eslint-disable-next-line no-var
-  var __hubDb: Database.Database | undefined;
+  var __hubDb: Db | undefined;
+}
+
+// Resolve drivers at runtime (not bundled), relative to the app.
+const req = createRequire(path.join(process.cwd(), "package.json"));
+
+function openDriver(file: string): Db {
+  // HUB_SQLITE_DRIVER=node forces the fallback (used to test node:sqlite on machines that have both).
+  if (process.env.HUB_SQLITE_DRIVER !== "node") try {
+    const Better = req("better-sqlite3") as new (f: string) => Omit<Db, "driver">;
+    const raw = new Better(file);
+    return Object.assign(raw, { driver: "better-sqlite3" }) as unknown as Db;
+  } catch (e) {
+    if (process.env.HUB_REQUIRE_BETTER_SQLITE) throw e;
+  }
+  const { DatabaseSync } = req("node:sqlite") as typeof import("node:sqlite");
+  return withTransactions(new DatabaseSync(file));
+}
+
+/**
+ * node:sqlite returns rows with a null prototype, which React refuses to pass from a
+ * server component to a client one. Copy them into plain objects, as better-sqlite3 does.
+ */
+const plain = (row: unknown) => (row && typeof row === "object" ? { ...(row as Row) } : row);
+
+function withTransactions(raw: import("node:sqlite").DatabaseSync): Db {
+  const prepare = raw.prepare.bind(raw);
+  const db = {
+    driver: "node:sqlite",
+    exec: (sql: string) => raw.exec(sql),
+    close: () => raw.close(),
+    prepare(sql: string): Stmt {
+      const stmt = prepare(sql);
+      return {
+        run: (...a: unknown[]) => stmt.run(...(a as [])),
+        get: (...a: unknown[]) => plain(stmt.get(...(a as []))),
+        all: (...a: unknown[]) => stmt.all(...(a as [])).map(plain),
+      };
+    },
+    transaction<T>(fn: () => T) {
+      return () => {
+        raw.exec("BEGIN");
+        try {
+          const result = fn();
+          raw.exec("COMMIT");
+          return result;
+        } catch (err) {
+          raw.exec("ROLLBACK");
+          throw err;
+        }
+      };
+    },
+  };
+  return db;
+}
+
+/** FTS5 is available with better-sqlite3 but not with node:sqlite (as of Node 23). */
+export function hasFts(): boolean {
+  return db.driver === "better-sqlite3";
 }
 
 /**
  * Several processes can initialise a fresh DB at the same moment (`next build` workers). Switching a new file
  * to WAL can report SQLITE_BUSY without honouring busy_timeout, so retry the whole setup with a short jittered wait.
  */
-function open(): Database.Database {
+function open(): Db {
   for (let attempt = 0; ; attempt++) {
     try {
       return init();
@@ -26,7 +104,7 @@ function open(): Database.Database {
 
 function init() {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  const db = new Database(DB_PATH);
+  const db = openDriver(DB_PATH);
   try {
     setup(db);
     return db;
@@ -36,11 +114,11 @@ function init() {
   }
 }
 
-function setup(db: Database.Database) {
+function setup(db: Db) {
   // Several processes can open a fresh DB at once (`next build` workers): wait for the lock instead of failing.
-  db.pragma("busy_timeout = 10000");
-  db.pragma("journal_mode = WAL");
-  db.pragma("foreign_keys = ON");
+  db.exec("PRAGMA busy_timeout = 10000");
+  db.exec("PRAGMA journal_mode = WAL");
+  db.exec("PRAGMA foreign_keys = ON");
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -222,6 +300,61 @@ function setup(db: Database.Database) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- SkillBridge: what a student can do and what they have built
+    CREATE TABLE IF NOT EXISTS skill_profiles (
+      user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      headline TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS skills (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name       TEXT NOT NULL COLLATE NOCASE,
+      level      INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 3),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (user_id, name)
+    );
+    CREATE INDEX IF NOT EXISTS idx_skills_name ON skills(name);
+    CREATE TABLE IF NOT EXISTS projects (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title       TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      link        TEXT NOT NULL DEFAULT '',
+      tags        TEXT NOT NULL DEFAULT '[]',
+      created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id, id DESC);
+    -- A student asking to join someone's project in one of its needed roles
+    CREATE TABLE IF NOT EXISTS project_requests (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role       TEXT NOT NULL DEFAULT '',
+      status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (project_id, user_id)
+    );
+
+    -- Зөвлөгөө: teachers and mentor students, and students' requests for a time with them
+    CREATE TABLE IF NOT EXISTS mentors (
+      user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      subjects TEXT NOT NULL DEFAULT '',
+      hours    TEXT NOT NULL DEFAULT '',
+      room     TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS advice_requests (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      mentor_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      course     TEXT NOT NULL,
+      topic      TEXT NOT NULL DEFAULT '',
+      date       TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined','cancelled')),
+      reply      TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     -- Document editor
     CREATE TABLE IF NOT EXISTS docs (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -286,12 +419,6 @@ function setup(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_news_pub ON news(published_at DESC);
     CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
-    -- Full-text index for AI retrieval: knowledge sections (kind 'doc') and news (kind 'news').
-    CREATE VIRTUAL TABLE IF NOT EXISTS kb_fts USING fts5(
-      kind UNINDEXED, ref UNINDEXED, title, heading, body,
-      tokenize = "unicode61 remove_diacritics 2"
-    );
-
     -- Document catalog: templates a student pinned to «Түгээмэл».
     CREATE TABLE IF NOT EXISTS doc_pins (
       user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -300,9 +427,20 @@ function setup(db: Database.Database) {
       PRIMARY KEY (user_id, template)
     );
   `);
+  // Full-text index for AI retrieval: knowledge sections (kind 'doc') and news (kind 'news').
+  // FTS5 exists in better-sqlite3 only; with node:sqlite, lib/kb-search.ts scans in memory instead.
+  if (db.driver === "better-sqlite3")
+    db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS kb_fts USING fts5(
+      kind UNINDEXED, ref UNINDEXED, title, heading, body,
+      tokenize = "unicode61 remove_diacritics 2"
+    );`);
+
+  // Columns added by the Skills / avatar-frame features.
+  addColumn("users", "avatar_frame", "TEXT NOT NULL DEFAULT ''");
+  addColumn("projects", "roles", "TEXT NOT NULL DEFAULT '[]'");
 }
 
-export const db: Database.Database = globalThis.__hubDb ?? (globalThis.__hubDb = open());
+export const db: Db = globalThis.__hubDb ?? (globalThis.__hubDb = open());
 
 export type User = {
   id: number;
@@ -313,6 +451,8 @@ export type User = {
   student_code: string | null;
   phone: string;
   avatar: string;
+  /** Decorative frame id from lib/frames.ts, or "" for none. */
+  avatar_frame: string;
   role: "student" | "teacher";
   pubkey: string | null;
   enc_privkey: string | null;

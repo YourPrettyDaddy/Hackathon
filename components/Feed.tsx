@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Bookmark, CalendarDays, Check, GraduationCap, ImagePlus, ListFilter, Megaphone, MessageCircle, Newspaper, SearchX, SendHorizontal, SmilePlus, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
 import Avatar from "./Avatar";
+import Loader from "./Loader";
 import { api, resizeImage, sqlDate, timeAgo, WEEKDAYS, ymd, type PublicUser } from "@/lib/client";
 
 type Comment = {
@@ -175,7 +176,7 @@ export default function Feed({ me }: { me: PublicUser }) {
         </div>
 
         {error && <div className="alert alert-error" role="alert">{error}</div>}
-        {posts === null && !error && <div className="empty">Ачаалж байна…</div>}
+        {posts === null && !error && <Loader label="Мэдээ ачаалж байна…" />}
         {posts?.length === 0 && (
           <div className="blank">
             <span className="blank-icon" aria-hidden="true"><Newspaper size={24} /></span>

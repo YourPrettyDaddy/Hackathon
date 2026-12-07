@@ -103,8 +103,8 @@ export const POST = route(async ({ user, body }) => {
           // or that overlap an imported slot, so the week doesn't show the same lesson twice.
           const byCode = db.prepare("DELETE FROM classes WHERE user_id = ? AND source = 'manual' AND code <> '' AND UPPER(code) = ?");
           const byTime = db.prepare("DELETE FROM classes WHERE user_id = ? AND source = 'manual' AND weekday = ? AND start_time < ? AND end_time > ?");
-          for (const code of new Set(rows.map((r) => r.code.toUpperCase()))) replaced += byCode.run(user.id, code).changes;
-          for (const r of rows) replaced += byTime.run(user.id, r.weekday, r.end, r.start).changes;
+          for (const code of new Set(rows.map((r) => r.code.toUpperCase()))) replaced += Number(byCode.run(user.id, code).changes);
+          for (const r of rows) replaced += Number(byTime.run(user.id, r.weekday, r.end, r.start).changes);
         }
         for (const r of rows) addClass(user.id, { ...r, valid_from: term?.from, valid_to: term?.to }, "infosys");
         db.prepare(

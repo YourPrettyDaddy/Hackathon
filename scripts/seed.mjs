@@ -9,7 +9,7 @@ const USERS = [
   { key: "saraa", username: "Ц.Сараа", studentCode: "B26FA0002", email: "saraa@demo.mn" },
   { key: "bilguun", username: "Г.Билгүүн", studentCode: "B26FA0003", email: "bilguun@demo.mn" },
   { key: "nomin", username: "Э.Номин", studentCode: "B26FA0004", email: "nomin@demo.mn" },
-  { key: "teacher", username: "Д.Оюунаа", role: "teacher", email: "bagsh@demo.mn" },
+  { key: "teacher", username: "Д.Туяа", role: "teacher", email: "bagsh@demo.mn" },
 ];
 
 const jar = {};
@@ -44,7 +44,7 @@ await call("nomin", "/api/friends", "POST", { code: "B26FA0001" }).catch(() => {
 
 // Timetable for the main demo student.
 const CLASSES = [
-  { title: "Математик", code: "MAT115", weekday: 1, start: "08:00", end: "09:30", room: "205", teacher: "Д.Оюунаа", kind: "lecture" },
+  { title: "Математик", code: "MAT115", weekday: 1, start: "08:00", end: "09:30", room: "205", teacher: "Д.Туяа", kind: "lecture" },
   { title: "Алгоритмын үндэс", code: "APL121", weekday: 2, start: "09:40", end: "11:10", room: "Лаб 3", kind: "lab" },
   { title: "Бизнесийн үндэс", code: "BUS126", weekday: 3, start: "11:20", end: "12:50", room: "312", kind: "seminar" },
   { title: "Математик", code: "MAT115", weekday: 4, start: "13:20", end: "14:50", room: "207", kind: "seminar" },
@@ -74,6 +74,21 @@ if (!cohorts.length) {
   await call("teacher", "/api/cohorts", "POST", { action: "exam", cohortId: id, title: "MAT115 явцын шалгалт 2", date: `${year}-12-15`, start: "13:20", end: "14:50", location: "207", note: "Уламжлал, интеграл. Тооны машин авчирна." });
   const me = (await call("temuulen", "/api/keys")).id;
   await call("teacher", "/api/feed", "POST", { cohortId: id, mentions: [me], content: "Пүрэв гарагийн семинар дээр бие даалтын сэдвээ хамгаална. Тэмүүлэн эхний илтгэлийг тавина." });
+}
+
+// SkillBridge: the sample skills, projects and one join request live in lib/demo-skills.ts;
+// the same reset the «Демо сэргээх» button runs loads them, once.
+if (!(await call("temuulen", "/api/skills")).me.skills.length) await call("temuulen", "/api/demo/reset", "POST");
+
+// Зөвлөгөө: the teacher and one senior student as mentors, and one request waiting for the teacher.
+await call("teacher", "/api/advice", "POST", { action: "profile", subjects: "MAT115 Математик, Статистик, Бие даалтын арга зүй", hours: "Мягмар, Пүрэв 14:00–16:00", room: "305 тоот" });
+await call("nomin", "/api/advice", "POST", { action: "profile", subjects: "Англи хэл, Маркетинг, Canva", hours: "Лхагва 16:00–18:00", room: "Номын сан, 3 давхар" });
+const advice = await call("temuulen", "/api/advice");
+if (!advice.mine.length) {
+  const teacherId = advice.mentors.find((m) => m.role === "teacher")?.id;
+  const soon = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  if (teacherId)
+    await call("temuulen", "/api/advice", "POST", { action: "request", mentorId: teacherId, course: "MAT115 Математик", date: soon, start: "14:30", topic: "Интегралын бодлогууд ойлгомжгүй байна, явцын шалгалтын өмнө асуумаар байна." });
 }
 
 // Feed.

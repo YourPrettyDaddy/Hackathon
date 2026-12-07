@@ -1,7 +1,7 @@
 import "server-only";
-import { db } from "./db";
+import { db, hasFts } from "./db";
 import { listDocs } from "./knowledge";
-import { ftsQuery, splitSections } from "./kb-text";
+import { ftsQuery, scoreText, searchTerms, splitSections } from "./kb-text";
 
 export type Passage = { kind: "doc" | "news"; ref: string; title: string; heading: string; body: string; date?: string };
 
@@ -12,6 +12,7 @@ declare global {
 
 /** (Re)index knowledge documents into kb_fts when the files changed. News rows are indexed by the news sync. */
 export function ensureKbIndex() {
+  if (!hasFts()) return;
   const docs = listDocs();
   const sig = docs.map((d) => `${d.slug}:${d.body.length}:${d.title}`).join("|");
   if (globalThis.__kbIndexSig === sig) return;
@@ -24,6 +25,7 @@ export function ensureKbIndex() {
 }
 
 export function indexNews(n: { id: number; title: string; abstract: string; body: string }) {
+  if (!hasFts()) return;
   db.prepare("DELETE FROM kb_fts WHERE kind = 'news' AND ref = ?").run(String(n.id));
   db.prepare("INSERT INTO kb_fts (kind, ref, title, heading, body) VALUES ('news', ?, ?, '', ?)").run(
     String(n.id), n.title, [n.abstract, n.body].filter(Boolean).join("\n\n").slice(0, 6000)
@@ -35,6 +37,7 @@ export function indexNews(n: { id: number; title: string; abstract: string; body
  * because they are already in the system prompt in full.
  */
 export function searchKb(question: string, opts: { limit?: number; includeCore?: boolean } = {}): Passage[] {
+  if (!hasFts()) return scanKb(question, opts);
   const match = ftsQuery(question);
   if (!match) return [];
   ensureKbIndex();
@@ -72,4 +75,27 @@ export function passagesForPrompt(passages: Passage[]): string {
         : `<passage type="журам" title="${p.title.replace(/"/g, "'")}" section="${p.heading.replace(/"/g, "'")}" link="/handbook/${p.ref}">\n${p.body}\n</passage>`
     )
     .join("\n\n");
+}
+
+/** Fallback without FTS5 (node:sqlite): score knowledge sections and recent news in memory. */
+function scanKb(question: string, opts: { limit?: number; includeCore?: boolean }): Passage[] {
+  const terms = searchTerms(question);
+  if (!terms.length) return [];
+  const scored: { p: Passage; s: number }[] = [];
+  for (const d of listDocs()) {
+    if (d.origin === "core" && !opts.includeCore) continue;
+    for (const sec of splitSections(d.body)) {
+      const s = scoreText(terms, d.title, sec.heading, sec.body);
+      if (s > 0) scored.push({ p: { kind: "doc", ref: d.slug, title: d.title, heading: sec.heading, body: sec.body }, s });
+    }
+  }
+  const news = db.prepare("SELECT id, title, abstract, body, published_at FROM news ORDER BY published_at DESC LIMIT 400").all() as {
+    id: number; title: string; abstract: string; body: string; published_at: string;
+  }[];
+  for (const n of news) {
+    const body = [n.abstract, n.body].filter(Boolean).join("\n\n").slice(0, 6000);
+    const s = scoreText(terms, n.title, "", body);
+    if (s > 0) scored.push({ p: { kind: "news", ref: String(n.id), title: n.title, heading: "", body, date: n.published_at.slice(0, 10) }, s });
+  }
+  return scored.sort((a, b) => b.s - a.s).slice(0, opts.limit ?? 8).map((x) => x.p);
 }

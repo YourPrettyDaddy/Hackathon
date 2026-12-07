@@ -13,17 +13,42 @@ const STOP = new Set([
  * Returns "" when nothing searchable is left.
  */
 export function ftsQuery(question: string, maxTerms = 12): string {
+  return searchTerms(question, maxTerms)
+    .map((t) => (t.prefix ? `"${t.text}"*` : `"${t.text}"`))
+    .join(" OR ");
+}
+
+/** Search stems for a question: numbers match exactly, words by their head (prefix). */
+export function searchTerms(question: string, maxTerms = 12): { text: string; prefix: boolean }[] {
   const words = (question.toLocaleLowerCase("mn").match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((w) => !STOP.has(w));
-  const terms = new Set<string>();
+  const out = new Map<string, { text: string; prefix: boolean }>();
   for (const w of words) {
     if (/^\d+$/.test(w)) {
-      if (w.length >= 2) terms.add(`"${w}"`);
+      out.set(w, { text: w, prefix: false });
       continue;
     }
     const head = w.length > 5 ? w.slice(0, Math.max(4, Math.ceil(w.length * 0.6))) : w;
-    if (head.length >= 3) terms.add(`"${head}"*`);
+    if (head.length >= 3) out.set(head, { text: head, prefix: true });
   }
-  return [...terms].slice(0, maxTerms).join(" OR ");
+  return [...out.values()].slice(0, maxTerms);
+}
+
+/**
+ * In-memory relevance score (used when SQLite has no FTS5): count term hits at word starts,
+ * weighted like the FTS ranking — title 4, heading 2, body 1.
+ */
+export function scoreText(terms: { text: string; prefix: boolean }[], title: string, heading: string, body: string): number {
+  if (!terms.length) return 0;
+  const fields: [string, number][] = [[title, 4], [heading, 2], [body, 1]];
+  let score = 0;
+  for (const t of terms) {
+    const re = new RegExp(`(?:^|[^\\p{L}\\p{N}])${t.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${t.prefix ? "" : "(?![\\p{L}\\p{N}])"}`, "giu");
+    for (const [text, w] of fields) {
+      const n = (text.toLocaleLowerCase("mn").match(re) ?? []).length;
+      if (n) score += w * (1 + Math.log(n));
+    }
+  }
+  return score;
 }
 
 export type Section = { heading: string; body: string };

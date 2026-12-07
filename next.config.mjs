@@ -7,6 +7,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig = {
   outputFileTracingRoot: root,
   devIndicators: false,
+  // Optional native driver (lib/db.ts falls back to node:sqlite when it is missing).
   serverExternalPackages: ["better-sqlite3"],
   webpack: (config) => {
     config.resolve.alias["@"] = root;

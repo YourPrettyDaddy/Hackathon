@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Bold, Check, FileDown, FilePlus2, FileText, Heading, Italic, List, Plus, Printer, Trash2, Underline } from "lucide-react";
+import Loader from "./Loader";
 import { api, timeAgo } from "@/lib/client";
 import { cleanHtml, newDoc, newSection, TEMPLATES, type Cover, type DocData, type TemplateId } from "@/lib/esha";
 import { exportDocx } from "@/lib/esha-docx";
@@ -158,7 +159,7 @@ export function Editor({ id, close }: { id: number; close: () => void }) {
     save();
   }, [save]);
 
-  if (!data) return <div className="page"><div className="empty">{saved === "error" ? "Баримтыг нээж чадсангүй." : "Ачаалж байна…"}</div></div>;
+  if (!data) return saved === "error" ? <div className="page"><div className="empty">Баримтыг нээж чадсангүй.</div></div> : <Loader page label="Баримтыг нээж байна…" />;
 
   const setCover = (k: keyof Cover, v: string) => update(title, { ...data, cover: { ...data.cover!, [k]: v } });
   const setSection = (sid: string, patch: Partial<DocData["sections"][number]>) =>
