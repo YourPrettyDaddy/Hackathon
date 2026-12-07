@@ -11,7 +11,6 @@
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -19,9 +18,9 @@
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^13.2.0",
     "docx": "^9.16.2",
     "jose": "^6.3.0",
+    "lottie-web": "^5.13.0",
     "lucide-react": "^1.88.0",
     "next": "^15.5.29",
     "react": "^19.3.1",

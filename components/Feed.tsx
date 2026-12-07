@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Heart, ImagePlus, Laugh, Lightbulb, MessageCircle, Megaphone, Send, ThumbsUp, Trash2, X } from "lucide-react";
 import Avatar from "./Avatar";
+import Loader from "./Loader";
 import { api, resizeImage, timeAgo, type PublicUser } from "@/lib/client";
 
 type Comment = { id: number; user_id: number; username: string; avatar: string; content: string; created_at: string };
@@ -44,7 +45,7 @@ export default function Feed({ me }: { me: PublicUser }) {
       <div className="page-inner feed">
         <Composer me={me} cohorts={cohorts} onPosted={load} />
         {error && <div className="alert alert-error" role="alert">{error}</div>}
-        {posts === null && !error && <div className="empty">Ачаалж байна…</div>}
+        {posts === null && !error && <Loader label="Мэдээ ачаалж байна…" />}
         {posts?.length === 0 && (
           <div className="empty">
             Одоогоор нийтлэл алга. Анхны нийтлэлийг та бичээрэй — ангийнхан тань энд харна.

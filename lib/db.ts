@@ -1,19 +1,55 @@
-import Database from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import fs from "node:fs";
 
 const DB_PATH = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "hub.sqlite3");
 
+/** Node's built-in SQLite, plus the `transaction(fn)` wrapper the API routes use. */
+type Db = DatabaseSync & { transaction<T>(fn: () => T): () => T };
+
 declare global {
   // eslint-disable-next-line no-var
-  var __hubDb: Database.Database | undefined;
+  var __hubDb: Db | undefined;
+}
+
+/**
+ * node:sqlite returns rows with a null prototype, which React refuses to pass from a
+ * server component to a client one. Copy them into plain objects, as better-sqlite3 did.
+ */
+const plain = <T,>(row: T): T => (row && typeof row === "object" ? ({ ...row } as T) : row);
+
+function withTransactions(raw: DatabaseSync): Db {
+  const prepare = raw.prepare.bind(raw);
+  raw.prepare = (sql: string) => {
+    const stmt = prepare(sql);
+    const get = stmt.get.bind(stmt) as (...args: unknown[]) => unknown;
+    const all = stmt.all.bind(stmt) as (...args: unknown[]) => unknown[];
+    stmt.get = ((...args: unknown[]) => plain(get(...args))) as typeof stmt.get;
+    stmt.all = ((...args: unknown[]) => all(...args).map(plain)) as typeof stmt.all;
+    return stmt;
+  };
+  return Object.assign(raw, {
+    transaction<T>(fn: () => T) {
+      return () => {
+        raw.exec("BEGIN");
+        try {
+          const result = fn();
+          raw.exec("COMMIT");
+          return result;
+        } catch (err) {
+          raw.exec("ROLLBACK");
+          throw err;
+        }
+      };
+    },
+  });
 }
 
 function open() {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  const db = new Database(DB_PATH);
-  db.pragma("journal_mode = WAL");
-  db.pragma("foreign_keys = ON");
+  const db = withTransactions(new DatabaseSync(DB_PATH));
+  db.exec("PRAGMA journal_mode = WAL");
+  db.exec("PRAGMA foreign_keys = ON");
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -182,6 +218,61 @@ function open() {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- SkillBridge: what a student can do and what they have built
+    CREATE TABLE IF NOT EXISTS skill_profiles (
+      user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      headline TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS skills (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name       TEXT NOT NULL COLLATE NOCASE,
+      level      INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 3),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (user_id, name)
+    );
+    CREATE INDEX IF NOT EXISTS idx_skills_name ON skills(name);
+    CREATE TABLE IF NOT EXISTS projects (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title       TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      link        TEXT NOT NULL DEFAULT '',
+      tags        TEXT NOT NULL DEFAULT '[]',
+      created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id, id DESC);
+    -- A student asking to join someone's project in one of its needed roles
+    CREATE TABLE IF NOT EXISTS project_requests (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role       TEXT NOT NULL DEFAULT '',
+      status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (project_id, user_id)
+    );
+
+    -- Зөвлөгөө: teachers and mentor students, and students' requests for a time with them
+    CREATE TABLE IF NOT EXISTS mentors (
+      user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      subjects TEXT NOT NULL DEFAULT '',
+      hours    TEXT NOT NULL DEFAULT '',
+      room     TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS advice_requests (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      mentor_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      course     TEXT NOT NULL,
+      topic      TEXT NOT NULL DEFAULT '',
+      date       TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined','cancelled')),
+      reply      TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     -- Document editor
     CREATE TABLE IF NOT EXISTS docs (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -192,10 +283,15 @@ function open() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  // Columns added after the first release: add them to databases created before.
+  const userCols = (db.prepare("PRAGMA table_info(users)").all() as { name: string }[]).map((c) => c.name);
+  if (!userCols.includes("avatar_frame")) db.exec("ALTER TABLE users ADD COLUMN avatar_frame TEXT NOT NULL DEFAULT ''");
+  const projectCols = (db.prepare("PRAGMA table_info(projects)").all() as { name: string }[]).map((c) => c.name);
+  if (!projectCols.includes("roles")) db.exec("ALTER TABLE projects ADD COLUMN roles TEXT NOT NULL DEFAULT '[]'");
   return db;
 }
 
-export const db: Database.Database = globalThis.__hubDb ?? (globalThis.__hubDb = open());
+export const db: Db =globalThis.__hubDb ?? (globalThis.__hubDb = open());
 
 export type User = {
   id: number;
@@ -206,6 +302,8 @@ export type User = {
   student_code: string | null;
   phone: string;
   avatar: string;
+  /** Decorative frame id from lib/frames.ts, or "" for none. */
+  avatar_frame: string;
   role: "student" | "teacher";
   pubkey: string | null;
   enc_privkey: string | null;

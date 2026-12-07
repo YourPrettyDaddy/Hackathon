@@ -21,7 +21,7 @@ export default async function SettingsPage() {
           <h1>Тохиргоо</h1>
           <p>Профайл зураг, нэр, оюутны код, холбоо барих мэдээлэл, нууц үгээ удирдах.</p>
         </header>
-        <Settings user={{ username: user.username, email: user.email, created_at: user.created_at, studentCode: user.student_code ?? "", phone: user.phone, avatar: user.avatar, role: user.role }} stats={stats} />
+        <Settings user={{ username: user.username, email: user.email, created_at: user.created_at, studentCode: user.student_code ?? "", phone: user.phone, avatar: user.avatar, frame: user.avatar_frame, role: user.role }} stats={stats} />
       </div>
     </div>
   );

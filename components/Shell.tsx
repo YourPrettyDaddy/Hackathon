@@ -4,15 +4,17 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Bell, BookOpen, CalendarDays, ChevronDown, FileText, GraduationCap, LogOut, Menu, MessageCircle, Newspaper,
+  Award, Bell, BookOpen, CalendarDays, ChevronDown, FileText, GraduationCap, HandHelping, LogOut, Menu, MessageCircle, Newspaper,
   Search, Settings, Sparkles, UserPlus, Users, X, type LucideIcon,
 } from "lucide-react";
 import Avatar from "./Avatar";
+import FramedAvatar from "./Frame";
+import LottieArt from "./LottieArt";
 import Rightbar from "./Rightbar";
 import { api, timeAgo, type PublicUser } from "@/lib/client";
 import { forgetIdentity } from "@/lib/e2e";
 
-type ShellUser = { username: string; email: string; avatar: string; role: "student" | "teacher"; student_code: string | null };
+type ShellUser = { username: string; email: string; avatar: string; frame: string; role: "student" | "teacher"; student_code: string | null };
 type Notification = { id: number; text: string; link: string; read: number; created_at: string };
 type NavItem = { href: string; label: string; short?: string; icon: LucideIcon; teacherOnly?: boolean };
 
@@ -30,6 +32,8 @@ const GROUPS: { label?: string; divider?: boolean; items: NavItem[] }[] = [
   {
     label: "Сургууль",
     items: [
+      { href: "/skills", label: "Ур чадвар", short: "Чадвар", icon: Award },
+      { href: "/advice", label: "Зөвлөгөө", icon: HandHelping },
       { href: "/friends", label: "Найзууд", icon: Users },
       { href: "/handbook", label: "Журам, стандарт", short: "Журам", icon: BookOpen },
       { href: "/teacher", label: "Багшийн хэсэг", short: "Багш", icon: GraduationCap, teacherOnly: true },
@@ -115,7 +119,7 @@ export default function Shell({ user, children }: { user: ShellUser; children: R
             {notes.unread > 0 && <span className="dot" aria-hidden="true" />}
           </button>
           <button className="profile-chip" onClick={() => setPanel(panel === "profile" ? "" : "profile")} aria-expanded={panel === "profile"} aria-haspopup="menu">
-            <Avatar user={user} size={36} />
+            <FramedAvatar user={user} frame={user.frame} size={36} />
             <span className="profile-text">
               <strong>{user.username}</strong>
               <small>{user.role === "teacher" ? "Багш" : user.student_code || user.email}</small>
@@ -217,6 +221,7 @@ function SearchBox() {
   const empty = found && !found.users.length && !found.docs.length;
   return (
     <div className="search-box" ref={boxRef}>
+      <LottieArt src="/animations/snow-leopard-sleeping.json" size={84} className="search-nap" />
       <Search size={17} aria-hidden="true" />
       <label htmlFor="global-search" className="sr-only">Хайх</label>
       <input id="global-search" type="search" autoComplete="off" placeholder="Хүн, оюутны код, журам хайх" value={q}

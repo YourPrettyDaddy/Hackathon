@@ -7,7 +7,6 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig = {
   outputFileTracingRoot: root,
   devIndicators: false,
-  serverExternalPackages: ["better-sqlite3"],
   webpack: (config) => {
     config.resolve.alias["@"] = root;
     return config;

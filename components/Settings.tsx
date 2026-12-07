@@ -2,12 +2,75 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Camera, CheckCircle2, Eye, EyeOff, KeyRound, Trash2, UserRound } from "lucide-react";
+import { AlertCircle, Camera, CheckCircle2, Eye, EyeOff, KeyRound, Smile, Trash2, UserRound } from "lucide-react";
 import Avatar from "./Avatar";
+import FramedAvatar from "./Frame";
 import { resizeImage } from "@/lib/client";
 import { rewrapIdentity } from "@/lib/e2e";
+import { FRAME_GROUPS, FRAMES } from "@/lib/frames";
 
 type Status = { kind: "ok" | "error"; message: string; field?: string } | null;
+
+/** Pick the decorative frame around your avatar; saves on click and refreshes the top bar. */
+function FramePicker({ user, initial, onSaved }: { user: { username: string; avatar: string }; initial: string; onSaved: () => void }) {
+  const [frame, setFrame] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(null);
+  const current = FRAMES.find((f) => f.id === frame);
+
+  async function choose(id: string) {
+    if (id === frame || busy) return;
+    const before = frame;
+    setFrame(id); // show it at once; roll back if saving fails
+    setBusy(true);
+    const { ok, data } = await call("/api/settings/frame", "PATCH", { frame: id });
+    setBusy(false);
+    if (!ok) {
+      setFrame(before);
+      return setStatus({ kind: "error", message: data.error || "Хадгалж чадсангүй." });
+    }
+    setStatus(null);
+    onSaved();
+  }
+
+  const Option = ({ id, label }: { id: string; label: string }) => (
+    <button type="button" className="frame-option" aria-pressed={frame === id} disabled={busy} onClick={() => choose(id)}>
+      <FramedAvatar user={user} frame={id} size={44} />
+      {label}
+    </button>
+  );
+
+  return (
+    <section className="card" aria-labelledby="frame-h">
+      <div className="card-head">
+        <span className="doc-icon" aria-hidden="true"><Smile size={18} /></span>
+        <div>
+          <h2 id="frame-h">Профайлын хүрээ</h2>
+          <p>Баруун дээд буланд байгаа зурагныхаа эргэн тойронд хүрээ сонгоорой.</p>
+        </div>
+      </div>
+      <div className="frame-preview">
+        <FramedAvatar user={user} frame={frame} size={72} />
+        <div>
+          <strong>{current?.label ?? "Хүрээгүй"}</strong>
+          <small>{current ? FRAME_GROUPS.find((g) => g.id === current.group)?.label : "Энгийн дугуй зураг"}</small>
+        </div>
+      </div>
+      <div className="frame-group">
+        <div className="frame-grid"><Option id="" label="Хүрээгүй" /></div>
+      </div>
+      {FRAME_GROUPS.map((g) => (
+        <div key={g.id} className="frame-group">
+          <h3>{g.label}</h3>
+          <div className="frame-grid">
+            {FRAMES.filter((f) => f.group === g.id).map((f) => <Option key={f.id} id={f.id} label={f.label} />)}
+          </div>
+        </div>
+      ))}
+      {status && <div style={{ marginTop: 12 }}><StatusLine status={status} /></div>}
+    </section>
+  );
+}
 
 function StatusLine({ status }: { status: Status }) {
   if (!status || status.field) return <span className="status" />;
@@ -51,7 +114,7 @@ export default function Settings({
   user,
   stats,
 }: {
-  user: { username: string; email: string; created_at: string; studentCode: string; phone: string; avatar: string; role: string };
+  user: { username: string; email: string; created_at: string; studentCode: string; phone: string; avatar: string; frame: string; role: string };
   stats: { conversations: number; messages: number };
 }) {
   const router = useRouter();
@@ -214,6 +277,8 @@ export default function Settings({
           </div>
         </form>
       </section>
+
+      <FramePicker user={{ username: profile.username, avatar: profile.avatar }} initial={user.frame} onSaved={() => router.refresh()} />
 
       {/* Password */}
       <section className="card" aria-labelledby="pw-h">

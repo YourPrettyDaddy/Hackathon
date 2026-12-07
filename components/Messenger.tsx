@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, Check, Eraser, Lock, LogOut, MessagesSquare, Trash2, UserPlus, Users, X } from "lucide-react";
 import Avatar from "./Avatar";
+import Loader from "./Loader";
 import { api, clock, type PublicUser } from "@/lib/client";
 import { decryptText, e2eAvailable, encryptText, hasIdentity, newChatKey, openChatKey, unlockIdentity, wrapChatKey } from "@/lib/e2e";
 
@@ -86,7 +87,7 @@ export default function Messenger({ me }: { me: PublicUser }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chats, friends, myPub]);
 
-  if (unlocked === null) return <div className="page"><div className="empty">Ачаалж байна…</div></div>;
+  if (unlocked === null) return <Loader page />;
   if (!unlocked) return <Unlock onDone={() => { setUnlocked(true); api("/api/keys").then((k) => setMyPub(k.pubkey)); }} />;
 
   return (
@@ -303,6 +304,18 @@ function Thread({ chat, me, friends, back, onChanged, onLeft }: {
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [menu, setMenu] = useState<"" | "add">("");
+
+  // A message drafted in the «Ур чадвар» chat preview waits for this person in sessionStorage:
+  // put it in the box once, still unsent, so it goes out encrypted like any other message.
+  useEffect(() => {
+    if (chat.is_group) return;
+    const other = chat.members.find((m) => m.id !== me.id);
+    const key = other && `hub:draft:${other.id}`;
+    const draft = key && sessionStorage.getItem(key);
+    if (!key || !draft) return;
+    sessionStorage.removeItem(key);
+    setInput(draft);
+  }, [chat.id, chat.is_group, chat.members, me.id]);
   const cache = useRef(new Map<number, string>());
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastCount = useRef(0);
