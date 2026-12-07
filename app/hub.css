@@ -707,7 +707,8 @@ a.m-sender { display: block; }
 .post-dialog .poll-edit { position: relative; padding: 12px 12px 12px; gap: 8px; }
 .post-dialog .poll-edit legend { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
 .post-dialog .poll-edit legend svg { color: #a855f7; }
-.poll-edit-x { position: absolute; top: -6px; right: 6px; width: 30px; height: 30px; }
+.poll-edit-x { position: absolute; top: -17px; right: 10px; width: 28px; height: 28px; background: var(--surface); border: 1px solid var(--border); border-radius: 50%; }
+.poll-edit-x:hover { background: var(--surface-2); }
 .poll-add { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px dashed var(--border-strong, var(--border)); border-radius: 10px; background: none; color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .poll-add:hover { border-color: var(--accent); background: var(--accent-soft); }
 .post-dlg-foot { padding: 12px 20px 18px; display: grid; gap: 12px; border-top: 1px solid var(--border); background: var(--surface); }

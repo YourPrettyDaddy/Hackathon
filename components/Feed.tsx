@@ -242,7 +242,14 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
   const cohort = cohorts.find((c) => c.id === cohortId);
   const pollOk = !poll || (!!content.trim() && poll.filter((o) => o.trim()).length >= 2);
   const ready = (!!content.trim() || !!image || !!file) && pollOk && !uploading;
-  const hasDraft = !!(content.trim() || image || file || poll);
+  const pollTouched = !!poll && poll.some((o) => o.trim());
+  const hasDraft = !!(content.trim() || image || file || pollTouched);
+  /** Close the dialog; keep the draft, but an untouched poll isn't a draft — drop it. */
+  const close = () => {
+    setOpen(false);
+    setPoll((p) => (p && !p.some((o) => o.trim()) ? null : p));
+    setError("");
+  };
   const firstName = me.username.split(/[.\s]/).filter(Boolean).pop() || me.username;
 
   /** Open the dialog, optionally straight into a tool (pick a photo / file, or start a poll). */
@@ -264,7 +271,7 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
       if (ta && t !== "photo" && t !== "file") { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
       autosize();
     });
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && close();
     window.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -358,11 +365,11 @@ function Composer({ me, cohorts, onPosted }: { me: PublicUser; cohorts: Cohort[]
       <input ref={docRef} type="file" hidden onChange={pickDoc} accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,.png,.jpg,.jpeg" />
 
       {open && (
-        <div className="dialog-scrim post-scrim" onClick={() => !busy && setOpen(false)}>
+        <div className="dialog-scrim post-scrim" onClick={() => !busy && close()}>
           <form className="dialog post-dialog" role="dialog" aria-modal="true" aria-labelledby="post-dlg-h" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
             <header className="post-dlg-head">
               <h2 id="post-dlg-h">Нийтлэл үүсгэх</h2>
-              <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label="Хаах" disabled={busy}><X size={18} /></button>
+              <button type="button" className="icon-btn" onClick={close} aria-label="Хаах" disabled={busy}><X size={18} /></button>
             </header>
 
             <div className="post-dlg-body">
