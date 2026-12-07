@@ -1,0 +1,53 @@
+import { areFriends, db, PUB } from "@/lib/db";
+import { bad, route, text } from "@/lib/api";
+
+export const GET = route(({ user }) => {
+  const chats = db
+    .prepare(
+      `SELECT c.id, c.is_group, c.name, c.created_by, cm.enc_key, cm.last_read,
+              (SELECT MAX(id) FROM chat_messages m WHERE m.chat_id = c.id) AS last_id,
+              (SELECT created_at FROM chat_messages m WHERE m.chat_id = c.id ORDER BY id DESC LIMIT 1) AS last_at,
+              (SELECT COUNT(*) FROM chat_messages m WHERE m.chat_id = c.id AND m.id > cm.last_read AND m.sender_id <> @me) AS unread
+       FROM chats c JOIN chat_members cm ON cm.chat_id = c.id AND cm.user_id = @me
+       ORDER BY COALESCE(last_id, 0) DESC, c.id DESC`
+    )
+    .all({ me: user.id }) as { id: number }[];
+  const members = db.prepare(`SELECT cm.chat_id, ${PUB}, u.pubkey FROM chat_members cm JOIN users u ON u.id = cm.user_id WHERE cm.chat_id = ?`);
+  return { me: user.id, chats: chats.map((c) => ({ ...c, members: members.all(c.id) })) };
+});
+
+/**
+ * Create a direct or group chat. The creator generates the chat key in the browser and sends it
+ * already wrapped for every member (`keys[userId]`), so the server never holds a usable key.
+ */
+export const POST = route(({ user, body }) => {
+  const others: number[] = Array.isArray(body.memberIds) ? [...new Set<number>(body.memberIds.map(Number))].filter((m) => m !== user.id) : [];
+  if (!others.length) bad("Хамгийн багадаа нэг найз сонгоно уу.");
+  if (others.length > 49) bad("Нэг бүлэгт 50 хүртэл гишүүн.");
+  for (const o of others) if (!areFriends(user.id, o)) bad("Зөвхөн найзуудтайгаа чат үүсгэнэ.", 403);
+  const isGroup = others.length > 1 || !!body.isGroup;
+  const name = text(body.name, 60);
+  if (isGroup && !name) bad("Бүлгийн нэр оруулна уу.");
+
+  if (!isGroup) {
+    const existing = db
+      .prepare(
+        `SELECT c.id FROM chats c WHERE c.is_group = 0
+         AND EXISTS (SELECT 1 FROM chat_members WHERE chat_id = c.id AND user_id = ?)
+         AND EXISTS (SELECT 1 FROM chat_members WHERE chat_id = c.id AND user_id = ?)`
+      )
+      .get(user.id, others[0]) as { id: number } | undefined;
+    if (existing) return { id: existing.id };
+  }
+  const all = [user.id, ...others];
+  const keys = body.keys as Record<string, unknown>;
+  for (const m of all) if (typeof keys?.[m] !== "string" || (keys[m] as string).length > 600) bad("Чатын түлхүүр дутуу байна.");
+
+  const create = db.transaction(() => {
+    const info = db.prepare("INSERT INTO chats (is_group, name, created_by) VALUES (?,?,?)").run(isGroup ? 1 : 0, name, user.id);
+    const ins = db.prepare("INSERT INTO chat_members (chat_id, user_id, enc_key) VALUES (?,?,?)");
+    for (const m of all) ins.run(info.lastInsertRowid, m, keys[m]);
+    return Number(info.lastInsertRowid);
+  });
+  return { id: create() };
+});

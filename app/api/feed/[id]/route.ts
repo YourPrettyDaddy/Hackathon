@@ -1,0 +1,37 @@
+import { db, notify } from "@/lib/db";
+import { bad, id, route, text } from "@/lib/api";
+
+const TYPES = ["like", "love", "laugh", "idea"];
+
+function visiblePost(postId: number, userId: number) {
+  const p = db
+    .prepare(
+      `SELECT p.id, p.user_id FROM posts p LEFT JOIN cohorts c ON c.id = p.cohort_id
+       WHERE p.id = ? AND (p.cohort_id IS NULL OR c.teacher_id = ? OR p.cohort_id IN (SELECT cohort_id FROM cohort_members WHERE user_id = ?))`
+    )
+    .get(postId, userId, userId) as { id: number; user_id: number } | undefined;
+  if (!p) bad("Нийтлэл олдсонгүй.", 404);
+  return p;
+}
+
+/** React (body.reaction, null to remove) or comment (body.comment). */
+export const POST = route<{ id: string }>(({ user, params, body }) => {
+  const post = visiblePost(id(params.id), user.id);
+  if ("reaction" in body) {
+    if (body.reaction === null) db.prepare("DELETE FROM post_reactions WHERE post_id = ? AND user_id = ?").run(post.id, user.id);
+    else {
+      if (!TYPES.includes(body.reaction)) bad("Буруу реакц.");
+      db.prepare("INSERT INTO post_reactions (post_id, user_id, type) VALUES (?,?,?) ON CONFLICT (post_id, user_id) DO UPDATE SET type = excluded.type").run(post.id, user.id, body.reaction);
+    }
+    return;
+  }
+  const comment = text(body.comment, 1000);
+  if (!comment) bad("Сэтгэгдлээ бичнэ үү.");
+  db.prepare("INSERT INTO post_comments (post_id, user_id, content) VALUES (?,?,?)").run(post.id, user.id, comment);
+  if (post.user_id !== user.id) notify(post.user_id, `${user.username} таны нийтлэлд сэтгэгдэл бичлээ: ${comment.slice(0, 80)}`, "/feed");
+});
+
+export const DELETE = route<{ id: string }>(({ user, params }) => {
+  const info = db.prepare("DELETE FROM posts WHERE id = ? AND user_id = ?").run(id(params.id), user.id);
+  if (!info.changes) bad("Зөвхөн өөрийн нийтлэлийг устгана.", 403);
+});

@@ -1,0 +1,426 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowUp, Check, Eraser, Lock, LogOut, MessagesSquare, Trash2, UserPlus, Users, X } from "lucide-react";
+import Avatar from "./Avatar";
+import { api, clock, type PublicUser } from "@/lib/client";
+import { decryptText, e2eAvailable, encryptText, hasIdentity, newChatKey, openChatKey, unlockIdentity, wrapChatKey } from "@/lib/e2e";
+
+type Member = PublicUser & { pubkey: string | null };
+type Friend = Member & { friendship_id: number };
+type Chat = { id: number; is_group: number; name: string; enc_key: string; last_id: number | null; last_at: string | null; unread: number; members: Member[] };
+type Msg = { id: number; sender_id: number; text: string; created_at: string };
+type Friends = { friends: Friend[]; incoming: Friend[]; outgoing: Friend[] };
+
+export default function Messenger({ me }: { me: PublicUser }) {
+  const [unlocked, setUnlocked] = useState<boolean | null>(null);
+  const [myPub, setMyPub] = useState<string | null>(null);
+  const [tab, setTab] = useState<"chats" | "friends">("chats");
+  const [chats, setChats] = useState<Chat[] | null>(null);
+  const [friends, setFriends] = useState<Friends>({ friends: [], incoming: [], outgoing: [] });
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    setUnlocked(e2eAvailable() && hasIdentity(me.id));
+    api("/api/keys").then((k) => setMyPub(k.pubkey)).catch(() => {});
+  }, [me.id]);
+
+  const loadChats = useCallback(() => api<{ chats: Chat[] }>("/api/chats").then((d) => setChats(d.chats)).catch(() => {}), []);
+  const loadFriends = useCallback(() => api<Friends>("/api/friends").then(setFriends).catch(() => {}), []);
+  useEffect(() => {
+    if (!unlocked) return;
+    loadChats();
+    loadFriends();
+    const a = setInterval(loadChats, 4000);
+    const b = setInterval(loadFriends, 9000);
+    return () => {
+      clearInterval(a);
+      clearInterval(b);
+    };
+  }, [unlocked, loadChats, loadFriends]);
+
+  const active = chats?.find((c) => c.id === activeId) ?? null;
+
+  /** Open the direct chat with a friend, creating it (and its key) on first use. */
+  async function openDirect(f: Friend) {
+    setNotice("");
+    const existing = chats?.find((c) => !c.is_group && c.members.some((m) => m.id === f.id));
+    if (existing) {
+      setTab("chats");
+      return setActiveId(existing.id);
+    }
+    try {
+      const id = await createChat([f], "");
+      await loadChats();
+      setTab("chats");
+      setActiveId(id);
+    } catch (e) {
+      setNotice((e as Error).message);
+    }
+  }
+
+  async function createChat(members: Member[], name: string) {
+    if (!myPub) throw new Error("Шифрлэлтийн түлхүүр бэлэн биш байна. Хуудсаа дахин ачаална уу.");
+    const missing = members.find((m) => !m.pubkey);
+    if (missing) throw new Error(`${missing.username} хараахан нэвтэрч түлхүүрээ үүсгээгүй байна.`);
+    const raw = newChatKey();
+    const keys: Record<number, string> = { [me.id]: await wrapChatKey(raw, myPub, me.id) };
+    for (const m of members) keys[m.id] = await wrapChatKey(raw, m.pubkey!, me.id);
+    const { id } = await api<{ id: number }>("/api/chats", "POST", { memberIds: members.map((m) => m.id), name, isGroup: members.length > 1, keys });
+    return id;
+  }
+
+  if (unlocked === null) return <div className="page"><div className="empty">Ачаалж байна…</div></div>;
+  if (!unlocked) return <Unlock onDone={() => { setUnlocked(true); api("/api/keys").then((k) => setMyPub(k.pubkey)); }} />;
+
+  return (
+    <div className="messenger" data-open={active ? "thread" : "list"}>
+      <aside className="m-list" aria-label="Чат, найзууд">
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === "chats"} onClick={() => setTab("chats")}>Чатууд</button>
+          <button role="tab" aria-selected={tab === "friends"} onClick={() => setTab("friends")}>
+            Найзууд{friends.incoming.length > 0 && <span className="badge">{friends.incoming.length}</span>}
+          </button>
+        </div>
+        {notice && <div className="alert alert-error" role="alert" style={{ margin: "0 12px 8px" }}>{notice}</div>}
+
+        {tab === "chats" ? (
+          <div className="m-scroll">
+            {chats?.length === 0 && (
+              <div className="empty">
+                Чат алга. «Найзууд» хэсгээс оюутны кодоор найзаа нэмээд бичиж эхлээрэй.
+              </div>
+            )}
+            {chats?.map((c) => {
+              const other = c.members.find((m) => m.id !== me.id);
+              const title = c.is_group ? c.name : other?.username ?? "Чат";
+              return (
+                <button key={c.id} className="m-item" aria-current={c.id === activeId} onClick={() => setActiveId(c.id)}>
+                  {c.is_group ? <span className="avatar group-avatar" aria-hidden="true"><Users size={17} /></span> : <Avatar user={other ?? { username: "?" }} size={40} />}
+                  <span className="m-item-text">
+                    <strong>{title}</strong>
+                    <small>{c.is_group ? `${c.members.length} гишүүн` : other?.student_code ?? ""}</small>
+                  </span>
+                  {c.unread > 0 && <span className="badge">{c.unread}</span>}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <FriendsPane friends={friends} reload={loadFriends} openDirect={openDirect}
+            createGroup={async (members, name) => { const id = await createChat(members, name); await loadChats(); setTab("chats"); setActiveId(id); }} />
+        )}
+      </aside>
+
+      <section className="m-thread" aria-label="Мессежүүд">
+        {active ? (
+          <Thread key={active.id} chat={active} me={me} friends={friends.friends} back={() => setActiveId(null)}
+            onChanged={() => { loadChats(); }} onLeft={() => { setActiveId(null); loadChats(); }} />
+        ) : (
+          <div className="m-blank">
+            <MessagesSquare size={30} aria-hidden="true" />
+            <p>Чат сонгоно уу</p>
+            <small><Lock size={13} aria-hidden="true" /> Мессежүүд төхөөрөмж дээр тань шифрлэгддэг — сервер уншиж чадахгүй.</small>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Shown when this browser doesn't hold the private key yet (new device, cleared storage). */
+function Unlock({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await unlockIdentity(password);
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="page">
+      <div className="page-inner" style={{ maxWidth: 460 }}>
+        <header className="page-head">
+          <h1>Чатаа нээх</h1>
+          <p>Мессежүүд тань шифрлэгдсэн. Энэ төхөөрөмж дээр уншихын тулд нууц үгээ нэг удаа оруулна уу.</p>
+        </header>
+        <form className="card" onSubmit={submit}>
+          <div className="field">
+            <label className="label" htmlFor="unlock-pw">Нууц үг</label>
+            <input id="unlock-pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+            {error && <span className="error-text" role="alert">{error}</span>}
+          </div>
+          <div className="form-actions">
+            <button className="btn btn-primary" disabled={busy || !password}>
+              {busy && <span className="spinner" aria-hidden="true" />} <Lock size={16} /> Нээх
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function FriendsPane({ friends, reload, openDirect, createGroup }: {
+  friends: Friends; reload: () => void; openDirect: (f: Friend) => void;
+  createGroup: (members: Friend[], name: string) => Promise<void>;
+}) {
+  const [code, setCode] = useState("");
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [grouping, setGrouping] = useState(false);
+  const [picked, setPicked] = useState<number[]>([]);
+  const [groupName, setGroupName] = useState("");
+
+  async function request(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      const r = await api<{ username: string; accepted?: boolean }>("/api/friends", "POST", { code });
+      setStatus({ ok: true, text: r.accepted ? `${r.username} таны найз боллоо.` : `${r.username}-д хүсэлт илгээлээ.` });
+      setCode("");
+      reload();
+    } catch (err) {
+      setStatus({ ok: false, text: (err as Error).message });
+    }
+  }
+  const answer = async (f: Friend, accept: boolean) => {
+    await api("/api/friends", accept ? "PATCH" : "DELETE", { id: f.friendship_id }).catch(() => {});
+    reload();
+  };
+  async function makeGroup(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await createGroup(friends.friends.filter((f) => picked.includes(f.id)), groupName);
+      setGrouping(false);
+      setPicked([]);
+      setGroupName("");
+    } catch (err) {
+      setStatus({ ok: false, text: (err as Error).message });
+    }
+  }
+
+  return (
+    <div className="m-scroll friends">
+      <form onSubmit={request} className="friend-add">
+        <label className="label" htmlFor="friend-code">Оюутны кодоор найз нэмэх</label>
+        <div className="row">
+          <input id="friend-code" className="input" placeholder="B26FA1315" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+          <button className="btn btn-primary" disabled={!code.trim()}><UserPlus size={16} /> Нэмэх</button>
+        </div>
+        {status && <span className={status.ok ? "help" : "error-text"} role={status.ok ? "status" : "alert"}>{status.text}</span>}
+      </form>
+
+      {friends.incoming.length > 0 && (
+        <>
+          <h3>Ирсэн хүсэлт</h3>
+          {friends.incoming.map((f) => (
+            <div key={f.id} className="m-item static">
+              <Avatar user={f} size={40} />
+              <span className="m-item-text"><strong>{f.username}</strong><small>{f.student_code}</small></span>
+              <button className="icon-btn accept" onClick={() => answer(f, true)} aria-label={`${f.username}-г зөвшөөрөх`}><Check size={18} /></button>
+              <button className="icon-btn" onClick={() => answer(f, false)} aria-label={`${f.username}-г татгалзах`}><X size={18} /></button>
+            </div>
+          ))}
+        </>
+      )}
+
+      <h3>
+        Найзууд ({friends.friends.length})
+        {friends.friends.length > 1 && !grouping && (
+          <button className="btn btn-ghost small" onClick={() => setGrouping(true)}><Users size={15} /> Бүлэг үүсгэх</button>
+        )}
+      </h3>
+      {grouping && (
+        <form className="group-form" onSubmit={makeGroup}>
+          <label className="label" htmlFor="group-name">Бүлгийн нэр</label>
+          <input id="group-name" className="input" placeholder="Жишээ: ISMD 1А" maxLength={60} value={groupName} onChange={(e) => setGroupName(e.target.value)} />
+          <span className="help">Доорх жагсаалтаас гишүүдээ сонгоно уу ({picked.length} сонгосон).</span>
+          <div className="row">
+            <button className="btn btn-primary" disabled={picked.length < 2 || !groupName.trim()}>Үүсгэх</button>
+            <button type="button" className="btn btn-ghost" onClick={() => { setGrouping(false); setPicked([]); }}>Болих</button>
+          </div>
+        </form>
+      )}
+      {friends.friends.length === 0 && <div className="empty">Найз алга. Дээрх талбарт найзынхаа оюутны кодыг бичээрэй.</div>}
+      {friends.friends.map((f) =>
+        grouping ? (
+          <label key={f.id} className="m-item">
+            <input type="checkbox" checked={picked.includes(f.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, f.id] : p.filter((x) => x !== f.id)))} />
+            <Avatar user={f} size={36} />
+            <span className="m-item-text"><strong>{f.username}</strong><small>{f.student_code}</small></span>
+          </label>
+        ) : (
+          <button key={f.id} className="m-item" onClick={() => openDirect(f)}>
+            <Avatar user={f} size={40} />
+            <span className="m-item-text"><strong>{f.username}</strong><small>{f.student_code ?? (f.role === "teacher" ? "Багш" : "")}</small></span>
+          </button>
+        )
+      )}
+      {friends.outgoing.length > 0 && (
+        <>
+          <h3>Илгээсэн хүсэлт</h3>
+          {friends.outgoing.map((f) => (
+            <div key={f.id} className="m-item static">
+              <Avatar user={f} size={36} />
+              <span className="m-item-text"><strong>{f.username}</strong><small>Хүлээгдэж байна</small></span>
+              <button className="icon-btn" onClick={() => answer(f, false)} aria-label="Хүсэлтийг цуцлах"><X size={18} /></button>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Thread({ chat, me, friends, back, onChanged, onLeft }: {
+  chat: Chat; me: PublicUser; friends: Friend[]; back: () => void; onChanged: () => void; onLeft: () => void;
+}) {
+  const [messages, setMessages] = useState<Msg[] | null>(null);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [menu, setMenu] = useState<"" | "add">("");
+  const cache = useRef(new Map<number, string>());
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const lastCount = useRef(0);
+
+  const pubOf = useCallback((id: number) => chat.members.find((m) => m.id === id)?.pubkey ?? undefined, [chat.members]);
+  const key = useCallback(() => openChatKey(chat.enc_key, pubOf), [chat.enc_key, pubOf]);
+
+  const load = useCallback(async () => {
+    try {
+      const { key: k } = await key();
+      const { messages: rows } = await api<{ messages: { id: number; sender_id: number; iv: string; ct: string; created_at: string }[] }>(`/api/chats/${chat.id}`);
+      const out: Msg[] = [];
+      for (const r of rows) {
+        let text = cache.current.get(r.id);
+        if (text === undefined) {
+          text = await decryptText(k, r.iv, r.ct).catch(() => "⟨Тайлж чадсангүй⟩");
+          cache.current.set(r.id, text);
+        }
+        out.push({ id: r.id, sender_id: r.sender_id, text, created_at: r.created_at });
+      }
+      setMessages(out);
+      setError("");
+    } catch {
+      setError("Энэ чатын түлхүүрийг нээж чадсангүй.");
+    }
+  }, [chat.id, key]);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 2500);
+    return () => clearInterval(t);
+  }, [load]);
+
+  useEffect(() => {
+    const n = messages?.length ?? 0;
+    if (n !== lastCount.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    lastCount.current = n;
+  }, [messages]);
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    const text = input.trim();
+    if (!text) return;
+    setInput("");
+    try {
+      const { key: k } = await key();
+      await api(`/api/chats/${chat.id}`, "POST", await encryptText(k, text));
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+      setInput(text);
+    }
+  }
+
+  async function clearHistory() {
+    if (!window.confirm("Энэ чатын бүх мессежийг бүх гишүүнд бүрмөсөн устгах уу? Буцаах боломжгүй.")) return;
+    await api(`/api/chats/${chat.id}`, "DELETE", { scope: "history" }).catch(() => {});
+    cache.current.clear();
+    load();
+  }
+  async function removeMessage(id: number) {
+    await api(`/api/chats/${chat.id}`, "DELETE", { scope: "message", messageId: id }).catch(() => {});
+    load();
+  }
+  async function leave() {
+    if (!window.confirm(chat.is_group ? "Бүлгээс гарах уу?" : "Энэ чатыг устгах уу?")) return;
+    await api(`/api/chats/${chat.id}`, "DELETE", { scope: "leave" }).catch(() => {});
+    onLeft();
+  }
+  async function addMember(f: Friend) {
+    try {
+      if (!f.pubkey) throw new Error(`${f.username} хараахан түлхүүрээ үүсгээгүй байна.`);
+      const { raw } = await key();
+      await api(`/api/chats/${chat.id}`, "PATCH", { userId: f.id, encKey: await wrapChatKey(raw, f.pubkey, me.id) });
+      setMenu("");
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  const other = chat.members.find((m) => m.id !== me.id);
+  const title = chat.is_group ? chat.name : other?.username ?? "Чат";
+  const nameOf = useMemo(() => new Map(chat.members.map((m) => [m.id, m.username])), [chat.members]);
+  const addable = friends.filter((f) => !chat.members.some((m) => m.id === f.id));
+
+  return (
+    <>
+      <header className="m-head">
+        <button className="icon-btn m-back" onClick={back} aria-label="Чатын жагсаалт руу буцах"><ArrowLeft size={20} /></button>
+        {chat.is_group ? <span className="avatar group-avatar" aria-hidden="true"><Users size={17} /></span> : <Avatar user={other ?? { username: "?" }} size={38} />}
+        <div className="m-head-text">
+          <strong>{title}</strong>
+          <small><Lock size={12} aria-hidden="true" /> Шифрлэгдсэн{chat.is_group ? ` · ${chat.members.map((m) => m.username).join(", ")}` : ""}</small>
+        </div>
+        {chat.is_group === 1 && addable.length > 0 && (
+          <button className="icon-btn" onClick={() => setMenu(menu === "add" ? "" : "add")} aria-label="Гишүүн нэмэх" aria-expanded={menu === "add"} title="Гишүүн нэмэх"><UserPlus size={18} /></button>
+        )}
+        <button className="icon-btn" onClick={clearHistory} aria-label="Чатын түүхийг устгах" title="Түүх устгах"><Eraser size={18} /></button>
+        <button className="icon-btn" onClick={leave} aria-label={chat.is_group ? "Бүлгээс гарах" : "Чатыг устгах"} title={chat.is_group ? "Бүлгээс гарах" : "Чатыг устгах"}><LogOut size={18} /></button>
+      </header>
+
+      {menu === "add" && (
+        <div className="chips m-add">
+          <span className="chips-label">Нэмэх:</span>
+          {addable.map((f) => <button key={f.id} className="chip" onClick={() => addMember(f)}>{f.username}</button>)}
+        </div>
+      )}
+
+      <div className="m-messages" ref={scrollRef} aria-live="polite">
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
+        {messages?.length === 0 && !error && <div className="empty">Мессеж алга. Анхны мессежээ бичээрэй.</div>}
+        {messages?.map((m, i) => {
+          const mine = m.sender_id === me.id;
+          const showName = chat.is_group === 1 && !mine && messages[i - 1]?.sender_id !== m.sender_id;
+          return (
+            <div key={m.id} className="bubble-row" data-mine={mine}>
+              {mine && <button className="icon-btn bubble-del" onClick={() => removeMessage(m.id)} aria-label="Мессеж устгах" title="Устгах"><Trash2 size={14} /></button>}
+              <div className="m-bubble">
+                {showName && <span className="m-sender">{nameOf.get(m.sender_id) ?? "Гишүүн"}</span>}
+                {m.text}
+                <time>{clock(m.created_at)}</time>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <form className="m-compose" onSubmit={send}>
+        <label htmlFor="m-input" className="sr-only">Мессеж бичих</label>
+        <input id="m-input" className="input" placeholder="Мессеж бичих…" maxLength={4000} autoComplete="off" value={input} onChange={(e) => setInput(e.target.value)} />
+        <button className="send-btn" disabled={!input.trim()} aria-label="Илгээх"><ArrowUp size={19} /></button>
+      </form>
+    </>
+  );
+}

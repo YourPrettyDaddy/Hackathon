@@ -1,0 +1,9 @@
+node_modules
+.next
+data/*.sqlite3*
+.env*.local
+.env
+next-env.d.ts
+*.tsbuildinfo
+.claude/worktrees
+.impeccable
